@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My Sales – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MH</div><span class="who">Madison Hughes</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html" class="active"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main" data-sales-page>
+    <div class="page-head">
+      <h1>My Sales</h1>
+      <a class="btn btn-primary btn-lg" href="add-sale.html">＋ Add Sale</a>
+    </div>
+
+    <section class="stats two">
+      <div class="card stat"><div class="label">Number of sales</div><div class="value" id="stat-count">0</div></div>
+      <div class="card stat"><div class="label">Total sales</div><div class="value" id="stat-total">$0.00</div></div>
+    </section>
+
+    <div class="filters-row">
+      <label class="search"><span aria-hidden="true">🔍</span>
+        <input id="sales-search" type="search" placeholder="Search by photo or buyer name" aria-label="Search sales">
+      </label>
+      <select id="sales-pay" aria-label="Payment method">
+        <option value="">All payment methods</option>
+        <option>Cash</option><option>Debit</option><option>Credit card</option><option>E-transfer</option>
+      </select>
+      <span class="subtitle">From</span><input id="sales-from" type="date" aria-label="From date">
+      <span class="subtitle">to</span><input id="sales-to" type="date" aria-label="To date">
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Photo</th><th>Buyer</th><th>Payment</th><th>Date</th><th class="amount">Sale Amount</th></tr>
+        </thead>
+        <tbody id="sales-body"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

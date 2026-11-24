@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calgary Lantern Festival – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MW</div><span class="who">Maya West</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html" class="active"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main">
+    <div class="page-head">
+      <h1>My Photos</h1>
+      <a class="btn btn-primary btn-lg" href="upload.html">⤒ Upload</a>
+    </div>
+
+    <nav class="tabs">
+      <a href="photos.html">All Photos</a>
+      <a href="collections.html" class="active">Collections</a>
+      <a href="archived.html">Archived Photos</a>
+    </nav>
+
+    <a class="back" href="collections.html">← Back to Collections</a>
+    <div class="toolbar">
+      <div>
+        <h2>Calgary Lantern Festival</h2>
+        <div class="subtitle">180 photos · Digital · Aug 14, 2026</div>
+      </div>
+      <div class="group">
+        <button class="btn" data-select-all>Select All</button>
+        <button class="btn" data-deselect>Deselect</button>
+      </div>
+    </div>
+
+    <div class="grid" data-prefix="Calgary_Lantern_Festival" data-collection="Calgary Lantern Festival" data-shown="12" data-total="180" data-media="digital" data-hue="20"></div>
+  </main>
+</div>
+
+<div class="bulk-bar" role="toolbar" aria-label="Actions for selected photos">
+  <span class="count">0 selected</span>
+  <button class="btn" data-action="archive">Archive</button>
+  <button class="btn" data-action="edit">Edit Details</button>
+  <span class="spacer"></span>
+  <button class="btn btn-danger" data-action="delete" data-count-label="Delete">Delete 0</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

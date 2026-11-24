@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Upload Photos – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MW</div><span class="who">Maya West</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html" class="active"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main">
+    <a class="back" href="photos.html">← Back to My Photos</a>
+    <div class="page-head"><h1>Upload Photos</h1></div>
+
+    <form class="upload-layout" data-upload data-total="180" novalidate>
+      <section>
+        <div class="dropzone">
+          <div class="big">⤒</div>
+          <strong>Drag &amp; drop photos here</strong>
+          <div style="margin:10px 0">or</div>
+          <button type="button" class="btn">Browse my computer</button>
+          <div class="hint">Supports JPG, PNG, TIFF and RAW (CR3, NEF, ARW), up to 200 MB each</div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="toolbar" style="margin-bottom:4px">
+            <strong id="upload-selected-count">Selected Photos (180)</strong>
+            <span class="subtitle" id="upload-ready-count">180 / 180 ready · click a photo to preview, ✕ to remove</span>
+          </div>
+          <div class="progress"><span style="width:100%"></span></div>
+          <div class="mini-grid grid" data-prefix="IMG_LF" data-shown="11" data-media="digital" data-hue="20" data-selectable="false"></div>
+          <div class="mini-grid" style="margin-top:10px"><div class="more-tile" id="upload-more">+169 more</div></div>
+        </div>
+      </section>
+
+      <aside class="card">
+        <div class="panel-head"><h2>Photo Details</h2></div>
+        <span class="scope">Applying to all 180 photos</span>
+        <div class="field">
+          <label><input type="checkbox" checked> Apply these details to all selected photos</label>
+        </div>
+
+        <div id="up-errors" class="alert alert-error hidden" role="alert"></div>
+
+        <div class="field" id="f-coll">
+          <label for="up-coll">Collection</label>
+          <select id="up-coll">
+            <option value="">Choose a collection…</option>
+            <option>Chen-Martinez Wedding</option>
+            <option>Favourites</option>
+            <option>Lake View</option>
+            <option>Downtown Architecture</option>
+            <option value="__new">+ New collection…</option>
+          </select>
+          <div class="field hidden" id="up-new-wrap" style="margin:8px 0 0">
+            <input id="up-new" type="text" placeholder="New collection name, e.g. Calgary Lantern Festival">
+          </div>
+          <div class="hint" id="up-target"></div>
+          <div class="error-text">Choose a collection or create a new one.</div>
+        </div>
+
+        <div class="field" id="f-cat">
+          <span class="label">Category</span>
+          <div class="options" id="up-cats">
+            <label><input type="checkbox"> Architecture</label>
+            <label><input type="checkbox"> Nature</label>
+            <label><input type="checkbox"> Events</label>
+          </div>
+          <button type="button" class="link-btn" data-add-category style="margin-top:6px">＋ Add category</button>
+          <div class="error-text">Pick at least one category.</div>
+        </div>
+
+        <div class="field" id="f-date">
+          <label for="up-date">Photo Capture Date</label>
+          <input id="up-date" type="date">
+          <div class="hint">Format: YYYY-MM-DD, or pick from the calendar.</div>
+          <div class="error-text">Enter the date the photos were taken.</div>
+        </div>
+
+        <div class="field" id="f-media">
+          <span class="label">Media Type</span>
+          <div class="options">
+            <label><input type="radio" name="up-media"> Digital</label>
+            <label><input type="radio" name="up-media"> Film</label>
+          </div>
+          <div class="error-text">Choose Digital or Film.</div>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn" data-cancel-upload>Cancel</button>
+          <button type="submit" class="btn btn-primary btn-lg">Upload 180 photos</button>
+        </div>
+      </aside>
+    </form>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>All Photos – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MW</div><span class="who">Maya West</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html" class="active"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main">
+    <div class="page-head">
+      <h1>My Photos</h1>
+      <a class="btn btn-primary btn-lg" href="upload.html">⤒ Upload</a>
+    </div>
+
+    <nav class="tabs">
+      <a href="photos.html" class="active">All Photos</a>
+      <a href="collections.html">Collections</a>
+      <a href="archived.html">Archived Photos</a>
+    </nav>
+
+    <div class="library">
+      <details class="filters card" open>
+        <summary>Filters</summary>
+        <div class="filter-group">
+          <h3>Media Type</h3>
+          <label><input type="checkbox" checked> Digital</label>
+          <label><input type="checkbox" checked> Film</label>
+        </div>
+        <div class="filter-group">
+          <h3>Category</h3>
+          <label><input type="checkbox"> Architecture</label>
+          <label><input type="checkbox"> Nature</label>
+          <label><input type="checkbox"> Events</label>
+          <label><input type="checkbox"> Night Festival</label>
+        </div>
+        <div class="filter-group">
+          <h3>Capture Date</h3>
+          <input type="date" aria-label="From date">
+          <input type="date" aria-label="To date">
+        </div>
+      </details>
+
+      <section>
+        <div class="toolbar">
+          <div class="group">
+            <span class="subtitle">1,284 photos</span>
+            <button class="btn" data-deselect>Deselect</button>
+          </div>
+          <div class="group">
+            <label class="subtitle" for="sort">Sort by</label>
+            <select id="sort">
+              <option>Date added (newest)</option>
+              <option>Capture date</option>
+              <option>Name (A–Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid" data-prefix="Iceland" data-collection="The Land of Fire and Ice-2026" data-shown="16" data-total="16" data-media="mixed" data-hue="190"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="bulk-bar" role="toolbar" aria-label="Actions for selected photos">
+  <span class="count">0 selected</span>
+  <button class="btn" data-action="archive">Archive</button>
+  <button class="btn" data-action="edit">Edit Details</button>
+  <span class="spacer"></span>
+  <button class="btn btn-danger" data-action="delete" data-count-label="Delete">Delete 0</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

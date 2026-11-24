@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Add Sale – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MH</div><span class="who">Madison Hughes</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html" class="active"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main" data-add-sale>
+    <a class="back" href="sales.html">← Back to My Sales</a>
+    <div class="page-head"><h1>Add a Sale</h1></div>
+
+    <div class="stepper">
+      <span class="step current">Step 1 of 2 · Choose a photo</span>
+      <span aria-hidden="true">→</span>
+      <span class="step">Step 2 of 2 · Sale details</span>
+    </div>
+
+    <!-- Step 1: choose the photo that was sold -->
+    <section id="step-1" class="card">
+      <div class="filters-row">
+        <label class="search"><span aria-hidden="true">🔍</span>
+          <input id="pick-search" type="search" placeholder="Search by photo name" aria-label="Search photos">
+        </label>
+        <select id="pick-coll" aria-label="Collection"><option value="">All collections</option></select>
+        <select id="pick-media" aria-label="Media">
+          <option value="">Prints and digital</option><option>Print</option><option>Digital licence</option>
+        </select>
+      </div>
+      <div id="picker" class="grid picker"></div>
+      <div class="step-actions">
+        <span class="subtitle" id="chosen-label" style="margin-right:auto;align-self:center">No photo selected</span>
+        <a class="btn" href="sales.html">Cancel</a>
+        <button class="btn btn-primary" id="to-step-2" disabled>Next →</button>
+      </div>
+    </section>
+
+    <!-- Step 2: sale details -->
+    <section id="step-2" class="card hidden">
+      <div class="sale-summary">
+        <div class="big-thumb" id="sum-thumb"></div>
+        <dl>
+          <dt>Photo</dt><dd><strong id="sum-name"></strong></dd>
+          <dt>Collection</dt><dd id="sum-coll"></dd>
+          <dt>Media</dt><dd id="sum-media"></dd>
+          <dt>Listed price</dt><dd id="sum-price"></dd>
+        </dl>
+      </div>
+
+      <form id="sale-form" novalidate>
+        <div id="sale-errors" class="alert alert-error hidden" role="alert"></div>
+        <div class="form-grid">
+          <div class="field" id="fs-buyer">
+            <label for="sale-buyer">Buyer name</label>
+            <input id="sale-buyer" type="text" placeholder="e.g. John Hill" autocomplete="off">
+            <div class="error-text">Enter the buyer's name.</div>
+          </div>
+          <div class="field" id="fs-pay">
+            <label for="sale-pay">Payment method</label>
+            <select id="sale-pay">
+              <option value="">Choose…</option>
+              <option>Cash</option><option>Debit</option><option>Credit card</option><option>E-transfer</option>
+            </select>
+            <div class="error-text">Choose how the buyer paid.</div>
+          </div>
+          <div class="field" id="fs-date">
+            <label for="sale-date">Transaction date</label>
+            <input id="sale-date" type="date">
+            <div class="error-text">Enter the date of the sale.</div>
+          </div>
+          <div class="field" id="fs-amount">
+            <label for="sale-amount">Sale amount</label>
+            <div class="money"><span>$</span><input id="sale-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
+            <div class="hint" id="amount-hint"></div>
+            <div class="error-text">Enter an amount greater than $0.</div>
+          </div>
+        </div>
+
+        <div id="sold-note" class="alert alert-ok">This print will be marked <strong>Sold</strong> when you record the sale.</div>
+
+        <div class="step-actions">
+          <button type="button" class="btn" id="back-step-1">← Back</button>
+          <button type="submit" class="btn btn-primary btn-lg">Record Sale</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

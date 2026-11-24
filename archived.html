@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Archived Photos – Framewell</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="logo">Frame<span>well</span></div>
+    <div class="user"><div class="avatar">MR</div><span class="who">Michael Reed</span></div>
+  </header>
+
+  <nav class="sidebar">
+    <ul class="nav">
+      <li><a href="index.html"><span class="icon">⌂</span>Home</a></li>
+      <li><a href="photos.html" class="active"><span class="icon">▣</span>My Photos</a></li>
+      <li><a href="sales.html"><span class="icon">$</span>My Sales</a></li>
+    </ul>
+  </nav>
+
+  <main class="main">
+    <div class="page-head">
+      <h1>My Photos</h1>
+      <a class="btn btn-primary btn-lg" href="upload.html">⤒ Upload</a>
+    </div>
+
+    <nav class="tabs">
+      <a href="photos.html">All Photos</a>
+      <a href="collections.html">Collections</a>
+      <a href="archived.html" class="active">Archived Photos</a>
+    </nav>
+
+    <div class="toolbar">
+      <span class="subtitle">Archived photos are hidden from your library but not deleted. Open one to restore it.</span>
+      <div class="group">
+        <label class="subtitle" for="sort">Sort by</label>
+        <select id="sort"><option>Date archived</option><option>Name (A–Z)</option></select>
+      </div>
+    </div>
+
+    <section class="collections">
+      <a class="collection" href="archived-collection.html">
+        <div class="thumb" style="--h:40"></div>
+        <div class="title">Autumn Prairie Series-2026</div>
+        <div class="meta">375 photos · Archived Oct 12, 2026</div>
+      </a>
+      <a class="collection" href="archived-collection.html">
+        <div class="thumb" style="--h:210"></div>
+        <div class="title">Mountain Light-2025</div>
+        <div class="meta">52 photos · Archived Jan 6, 2026</div>
+      </a>
+      <a class="collection" href="archived-collection.html">
+        <div class="thumb" style="--h:300"></div>
+        <div class="title">Spring Portraits-2025</div>
+        <div class="meta">140 photos · Archived Jul 29, 2025</div>
+      </a>
+    </section>
+  </main>
+</div>
+</body>
+</html>
