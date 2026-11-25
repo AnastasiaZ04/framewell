@@ -56,7 +56,7 @@ function setupSelection(grid) {
   const total = Number(grid.dataset.total || grid.children.length);
   const collection = grid.dataset.collection || "";
   const bar = $(".bulk-bar");
-  const deselectBtn = $("[data-deselect]");
+  const deselectAllBtn = $("[data-deselect-all]");
   const selectAllBtn = $("[data-select-all]");
   let allSelected = false;
 
@@ -66,7 +66,7 @@ function setupSelection(grid) {
   function update() {
     const n = count();
     bar.classList.toggle("show", n > 0);
-    deselectBtn?.classList.toggle("hidden", n === 0);
+    deselectAllBtn?.classList.toggle("hidden", n === 0);
     $(".count", bar).textContent = `${n} selected`;
     $$("[data-count-label]", bar).forEach(b => { b.textContent = `${b.dataset.countLabel} ${n}`; });
   }
@@ -78,8 +78,17 @@ function setupSelection(grid) {
   }
 
   function removeSelected() {   // archived / deleted / restored photos leave this view
-    selectedEls().forEach(p => p.remove());
+    const els = selectedEls();
+    const removed = els.map(p => ({ el: p, index: [...grid.children].indexOf(p) }));
+    els.forEach(p => p.remove());
     clear();
+    return removed;
+  }
+  
+  function undoRemove(removed) {
+    removed.sort((a, b) => a.index - b.index)
+           .forEach(({ el, index }) => grid.insertBefore(el, grid.children[index] || null));
+    update();
   }
 
   grid.addEventListener("click", e => {
@@ -94,7 +103,7 @@ function setupSelection(grid) {
     $$(".photo", grid).forEach(p => p.classList.add("selected"));
     update();
   });
-  deselectBtn?.addEventListener("click", clear);
+  deselectAllBtn?.addEventListener("click", clear);
 
   const plural = n => `${n} photo${n === 1 ? "" : "s"}`;
 
@@ -107,8 +116,12 @@ function setupSelection(grid) {
     if (action === "edit") openEditPanel({ n, els, collection, onSave: msg => { clear(); toast(msg); } });
     if (action === "collection") openCollectionDialog({ n, collection, onDone: msg => { clear(); toast(msg); } });
     if (action === "archive") {
-      removeSelected();
-      toast(`${plural(n)} archived. <a href="archived.html">View Archived Photos</a>`);
+      const removed = removeSelected();
+      toast(`${plural(n)} archived. <a href="archived.html">View Archived Photos</a> · <button class="link-btn" data-undo>Undo</button>`, 8000);
+      $("[data-undo]", $(".toast"))?.addEventListener("click", () => {
+        undoRemove(removed);
+        toast(`Archive undone. ${plural(n)} are back in your library.`);
+      });
     }
     if (action === "restore") {
       removeSelected();
