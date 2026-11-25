@@ -1,6 +1,7 @@
 // Framewell horizontal prototype: renders placeholder photos, the selection /
 // bulk-action bar, the Edit Details panel, dialogs and confirmation toasts so
-// the pages can be demonstrated as user flows. No real data is stored.
+// the pages can be demonstrated as user flows. Sales edits are saved locally;
+// there is no backend or shared data store.
 
 const COLLECTIONS = [
   "Calgary Lantern Festival", "Chen-Martinez Wedding", "Chen-Martinez Wedding Highlights",
@@ -10,6 +11,9 @@ const CATEGORIES = ["Architecture", "Nature", "Events", "Night Festival"];
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[char]));
 
 /* ---------- Toast ---------- */
 function toast(html) {
@@ -156,10 +160,10 @@ function openEditPanel({ n, els, collection, onSave }) {
         <label for="ed-coll">Collection</label>
         <div style="display:flex; gap:8px; align-items:center;">
           <select id="ed-coll" style="flex:1;">
-            ${single ? "" : `<option selected>Unchanged</option>`}
-            ${collectionOptions}
-            <option value="__new">+ New collection…</option>
-          </select>
+          ${single ? "" : `<option selected>Unchanged</option>`}
+          ${collectionOptions}
+          <option value="__new">+ New collection…</option>
+        </select>
           <button class="btn" type="button" data-panel-collection>Add to Collection</button>
         </div>
         <div class="hint">Changing this moves the photo${single ? "" : "s"}. To keep ${single ? "it" : "them"} here too, use “Add to Collection”.</div>
@@ -438,27 +442,192 @@ const SALES = [
   { photo: "Lake View 0001", buyer: "Sam Lee", payment: "Cash", date: "2026-08-21", amount: 150 },
 ];
 
-const money = n => `$${Number(n).toFixed(2)}`;
+const SALES_STORAGE_KEY = "framewell-sales-v1";
+const money = n => `CAD $${Number(n).toFixed(2)}`;
 const hueOf = name => (PRINTS.find(p => p.name === name) || { hue: 0 }).hue;
+
+function normalizeAmountInput(input) {
+  let value = input.value.trim();
+  const amount = Number(value);
+  if (!value || !Number.isFinite(amount) || amount < 0) return;
+
+  if (/e/i.test(value)) {
+    const [coefficient, exponentText] = value.toLowerCase().split("e");
+    const [whole, fraction = ""] = coefficient.split(".");
+    const digits = `${whole}${fraction}`;
+    const decimalPosition = whole.length + Number(exponentText);
+    value = decimalPosition <= 0
+      ? `0.${"0".repeat(-decimalPosition)}${digits}`
+      : decimalPosition >= digits.length
+        ? `${digits}${"0".repeat(decimalPosition - digits.length)}`
+        : `${digits.slice(0, decimalPosition)}.${digits.slice(decimalPosition)}`;
+  }
+
+  const match = value.match(/^(\d*)(?:\.(\d*))?$/);
+  if (!match) return;
+  const whole = match[1] || "0";
+  const fraction = (match[2] || "").padEnd(2, "0").slice(0, 2);
+  input.value = `${whole}.${fraction}`;
+}
 
 function setupSalesPage(page) {
   const params = new URLSearchParams(location.search);
-  const rows = [...SALES];
+  let rows = SALES.map(sale => ({ ...sale }));
+  try {
+    const savedSales = localStorage.getItem(SALES_STORAGE_KEY);
+    if (savedSales !== null) {
+      const parsedSales = JSON.parse(savedSales);
+      if (!Array.isArray(parsedSales) || !parsedSales.every(sale =>
+        sale && typeof sale.photo === "string" && typeof sale.buyer === "string" &&
+        typeof sale.payment === "string" && typeof sale.date === "string" &&
+        Number.isFinite(Number(sale.amount)))) {
+        throw new Error("Saved sales data has an invalid format.");
+      }
+      rows = parsedSales;
+    }
+  } catch (error) {
+    console.error("Unable to load saved sales.", error);
+    toast("Saved sales couldn't be loaded. The sample sales are shown instead.");
+  }
+
+  function persistSales(sales) {
+    try {
+      localStorage.setItem(SALES_STORAGE_KEY, JSON.stringify(sales));
+      return true;
+    } catch (error) {
+      console.error("Unable to save sales.", error);
+      toast("Changes couldn't be saved in this browser. Check your browser storage settings and try again.");
+      return false;
+    }
+  }
+
   let newIndex = -1;
   if (params.get("photo")) {
     rows.unshift({ photo: params.get("photo"), buyer: params.get("buyer"), payment: params.get("payment"),
                    date: params.get("date"), amount: Number(params.get("amount")) });
     newIndex = 0;
+    const saved = persistSales(rows);
     const sold = params.get("media") === "Print" ? " The print is now marked Sold." : "";
-    toast(`Sale recorded: “${params.get("photo")}”, ${money(params.get("amount"))} (${params.get("payment").toLowerCase()}) from ${params.get("buyer")}.${sold}`);
+    toast(saved
+      ? `Sale recorded: “${escapeHTML(params.get("photo"))}”, ${money(params.get("amount"))} (${escapeHTML((params.get("payment") || "").toLowerCase())}) from ${escapeHTML(params.get("buyer") || "")}.${sold}`
+      : "Sale recorded for this session, but it couldn't be saved in this browser.");
+    if (saved) history.replaceState(null, "", location.pathname);
   }
-
-  $("#stat-count", page).textContent = rows.length;
-  $("#stat-total", page).textContent = money(rows.reduce((s, r) => s + r.amount, 0));
 
   const tbody = $("#sales-body", page);
   const search = $("#sales-search", page), pay = $("#sales-pay", page);
   const from = $("#sales-from", page), to = $("#sales-to", page);
+
+  function updateStats() {
+    $("#stat-count", page).textContent = rows.length;
+    $("#stat-total", page).textContent = money(rows.reduce((sum, sale) => sum + Number(sale.amount), 0));
+  }
+
+  function openSaleEditor(index) {
+    const sale = rows[index];
+    if (!sale) return;
+
+    let dialog = $("#sale-editor");
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.id = "sale-editor";
+      dialog.className = "sale-editor";
+      document.body.appendChild(dialog);
+    }
+    dialog.innerHTML = `
+      <form>
+        <div class="d-body">
+          <h2>Edit Sale</h2>
+          <p>Update the sale details, then save your changes.</p>
+          <div class="field">
+            <label for="edit-sale-photo">Photo</label>
+            <input id="edit-sale-photo" name="photo" type="text" required maxlength="120" value="${escapeHTML(sale.photo)}">
+          </div>
+          <div class="field">
+            <label for="edit-sale-buyer">Buyer</label>
+            <input id="edit-sale-buyer" name="buyer" type="text" required maxlength="120" value="${escapeHTML(sale.buyer)}">
+          </div>
+          <div class="field">
+            <label for="edit-sale-payment">Payment method</label>
+            <select id="edit-sale-payment" name="payment" required>
+              ${["Cash", "Debit", "Credit card", "E-transfer"].map(method =>
+                `<option value="${method}" ${sale.payment === method ? "selected" : ""}>${method}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field">
+            <label for="edit-sale-date">Date</label>
+            <input id="edit-sale-date" name="date" type="date" required value="${escapeHTML(sale.date)}">
+          </div>
+          <div class="field">
+            <label for="edit-sale-amount">Sale amount (CAD)</label>
+            <input id="edit-sale-amount" name="amount" type="number" min="0.01" step="0.01" required value="${Number(sale.amount).toFixed(2)}">
+          </div>
+        </div>
+        <div class="d-actions">
+          <button class="btn btn-danger sale-delete" type="button" data-delete-sale>Delete sale</button>
+          <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn btn-primary" type="submit">Save changes</button>
+        </div>
+      </form>`;
+
+    const form = $("form", dialog);
+    const amountInput = $("#edit-sale-amount", dialog);
+    amountInput.addEventListener("blur", () => normalizeAmountInput(amountInput));
+    $("[data-cancel]", dialog).addEventListener("click", () => dialog.close());
+    $("[data-delete-sale]", dialog).addEventListener("click", () => {
+      const confirmation = makeDialog(`
+        <div class="d-body">
+          <div class="warn-icon">!</div>
+          <h2>Delete this sale?</h2>
+          <p>The sale for “${escapeHTML(sale.photo)}” will be permanently deleted. This cannot be undone.</p>
+        </div>
+        <div class="d-actions">
+          <button class="btn" data-cancel>Cancel</button>
+          <button class="btn btn-danger" data-confirm-delete>Delete sale</button>
+        </div>`);
+      $("[data-confirm-delete]", confirmation).addEventListener("click", () => {
+        const updatedRows = rows.filter((_, rowIndex) => rowIndex !== index);
+        if (!persistSales(updatedRows)) return;
+        rows = updatedRows;
+        if (newIndex === index) newIndex = -1;
+        else if (newIndex > index) newIndex -= 1;
+        updateStats();
+        render();
+        confirmation.close();
+        dialog.close();
+        toast("Sale deleted.");
+      });
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      normalizeAmountInput(amountInput);
+      if (!form.reportValidity()) return;
+
+      const formData = new FormData(form);
+      const updatedSale = {
+        photo: formData.get("photo").trim(),
+        buyer: formData.get("buyer").trim(),
+        payment: formData.get("payment"),
+        date: formData.get("date"),
+        amount: Number(formData.get("amount")),
+      };
+      if (!updatedSale.photo || !updatedSale.buyer || !Number.isFinite(updatedSale.amount) || updatedSale.amount <= 0) {
+        toast("Enter a photo, buyer, payment method, date, and a sale amount greater than zero.");
+        return;
+      }
+
+      const updatedRows = rows.map((row, rowIndex) => rowIndex === index ? updatedSale : row);
+      if (!persistSales(updatedRows)) return;
+      rows = updatedRows;
+      updateStats();
+      render();
+      dialog.close();
+      toast("Sale updated and saved.");
+    });
+
+    dialog.showModal();
+    $("#edit-sale-photo", dialog).focus();
+  }
 
   function render() {
     const q = search.value.trim().toLowerCase();
@@ -466,16 +635,25 @@ function setupSalesPage(page) {
       (!q || r.photo.toLowerCase().includes(q) || r.buyer.toLowerCase().includes(q)) &&
       (!pay.value || r.payment === pay.value) &&
       (!from.value || r.date >= from.value) && (!to.value || r.date <= to.value));
-    tbody.innerHTML = shown.map(r => `
-      <tr class="${rows.indexOf(r) === newIndex ? "new" : ""}">
-        <td><div class="photo-cell"><span class="mini-thumb" style="--h:${hueOf(r.photo)}"></span>${r.photo}</div></td>
-        <td>${r.buyer}</td><td>${r.payment}</td><td>${r.date}</td>
+    tbody.innerHTML = shown.map(r => {
+      const photo = PRINTS.find(print => print.name === r.photo);
+      return `
+      <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
+        <td><div class="photo-cell"><span class="mini-thumb" style="--h:${hueOf(r.photo)}"></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(r.photo)}">${escapeHTML(r.photo)}</button></div></td>
+        <td>${escapeHTML(photo?.coll || "—")}</td><td>${escapeHTML(photo?.media || "—")}</td>
+        <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td>${escapeHTML(r.date)}</td>
         <td class="amount">${money(r.amount)}</td>
-      </tr>`).join("") ||
-      `<tr><td colspan="5" class="subtitle">No sales match your search. <button class="link-btn" data-clear>Clear filters</button></td></tr>`;
+      </tr>`;
+    }).join("") ||
+      `<tr><td colspan="7" class="subtitle">No sales match your search. <button class="link-btn" data-clear>Clear filters</button></td></tr>`;
     $("[data-clear]", tbody)?.addEventListener("click", () => { search.value = pay.value = from.value = to.value = ""; render(); });
   }
+  tbody.addEventListener("click", event => {
+    const row = event.target.closest("tr[data-sale-index]");
+    if (row) openSaleEditor(Number(row.dataset.saleIndex));
+  });
   [search, pay, from, to].forEach(el => el.addEventListener("input", render));
+  updateStats();
   render();
 }
 
@@ -537,8 +715,12 @@ function setupAddSale(page) {
 
   $("#sale-date", page).value = new Date().toISOString().slice(0, 10);
 
+  const amountInput = $("#sale-amount", page);
+  amountInput.addEventListener("blur", () => normalizeAmountInput(amountInput));
+
   $("#sale-form", page).addEventListener("submit", e => {
     e.preventDefault();
+    normalizeAmountInput(amountInput);
     const f = id => $(id, page);
     const checks = [
       ["Buyer name", "#fs-buyer", f("#sale-buyer").value.trim()],

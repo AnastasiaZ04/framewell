@@ -24,12 +24,12 @@
   <main class="main" data-sales-page>
     <div class="page-head">
       <h1>My Sales</h1>
-      <a class="btn btn-primary btn-lg" href="add-sale.html">＋ Add Sale</a>
+      <a class="btn btn-primary btn-lg" href="add-sale.html">Add Sale</a>
     </div>
 
     <section class="stats two">
       <div class="card stat"><div class="label">Number of sales</div><div class="value" id="stat-count">0</div></div>
-      <div class="card stat"><div class="label">Total sales</div><div class="value" id="stat-total">$0.00</div></div>
+      <div class="card stat"><div class="label">Total sales</div><div class="value" id="stat-total">CAD $0.00</div></div>
     </section>
 
     <div class="filters-row">
@@ -44,10 +44,11 @@
       <span class="subtitle">to</span><input id="sales-to" type="date" aria-label="To date">
     </div>
 
+    <p class="subtitle sales-edit-hint">Click a sale to edit its details.</p>
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Photo</th><th>Buyer</th><th>Payment</th><th>Date</th><th class="amount">Sale Amount</th></tr>
+          <tr><th>Photo</th><th>Collection</th><th>Media</th><th>Buyer</th><th>Payment</th><th>Date</th><th class="amount">Sale Amount (CAD)</th></tr>
         </thead>
         <tbody id="sales-body"></tbody>
       </table>

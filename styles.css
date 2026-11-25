@@ -208,7 +208,8 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 .icon-btn { background: none; border: 0; font-size: 20px; line-height: 1; color: var(--muted); padding: 4px; }
 
 /* ---------- Dialogs ---------- */
-dialog { border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+dialog { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;
+  border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.3); }
 dialog::backdrop { background: rgba(20,20,20,.45); }
 dialog .d-body { padding: 22px 22px 8px; }
 dialog h2 { font-size: 18px; margin-bottom: 8px; }
@@ -216,6 +217,11 @@ dialog p { color: var(--muted); margin-bottom: 12px; }
 dialog .d-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 14px 22px 20px; }
 dialog .warn-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--danger-soft); color: var(--danger);
   display: grid; place-items: center; font-weight: 900; font-size: 20px; margin-bottom: 10px; }
+.sale-editor { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;
+  width: min(520px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; }
+.sale-editor .d-body .field:last-child { margin-bottom: 0; }
+.sale-editor .d-actions { border-top: 1px solid var(--border); }
+.sale-editor .sale-delete { margin-right: auto; }
 
 /* ---------- Toast ---------- */
 .toast { position: fixed; top: 76px; left: 50%; transform: translate(-50%, -20px); opacity: 0; pointer-events: none;
@@ -243,6 +249,12 @@ table { width: 100%; border-collapse: collapse; min-width: 640px; }
 th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid #ecece8; }
 th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); background: #fafaf8; }
 td.amount, th.amount { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr[data-sale-index] { cursor: pointer; }
+tbody tr[data-sale-index]:hover td { background: #f7faf7; }
+tbody tr[data-sale-index]:last-child td { border-bottom: 0; }
+.sale-edit-trigger { text-align: left; }
+.sale-edit-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.sales-edit-hint { margin: 4px 0 8px; }
 tr.new td { background: var(--accent-soft); }
 .photo-cell { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .mini-thumb { width: 44px; height: 33px; border-radius: 4px; flex: none;
@@ -265,7 +277,7 @@ tr.new td { background: var(--accent-soft); }
 .sale-summary dt { color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
 .money { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
-.money span { padding: 0 10px; color: var(--muted); }
+.money span { flex: none; padding: 0 10px; color: var(--muted); white-space: nowrap; }
 .money input { border: 0 !important; }
 
 @media (max-width: 760px) {
