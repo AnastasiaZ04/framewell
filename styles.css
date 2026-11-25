@@ -229,8 +229,13 @@ dialog .warn-icon { width: 40px; height: 40px; border-radius: 50%; background: v
   transition: all .2s ease; z-index: 50; max-width: calc(100% - 32px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
   .toast a { color: var(--select); font-weight: 700; margin-left: 8px; }
-  .toast .link-btn { color: var(--select); font-weight: 700; text-decoration: 
-    underline; margin-left: 4px; cursor: pointer; }
+  .toast .link-btn {
+    color: #28774f;
+    font-weight: 700;
+    text-decoration: none;
+    margin-left: 4px;
+    cursor: pointer;
+  }
 
 @media (max-width: 900px) {
   .upload-layout { grid-template-columns: 1fr; }
