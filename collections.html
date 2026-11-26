@@ -34,46 +34,17 @@
     </nav>
 
     <div class="toolbar">
-      <span class="subtitle">6 collections</span>
+      <span class="subtitle" data-view-count></span>
       <div class="group">
         <label class="subtitle" for="sort">Sort by</label>
-        <select id="sort"><option>Last updated</option><option>Name (A–Z)</option><option>Shoot date</option></select>
+        <select id="sort" data-sort><option value="updated">Last updated</option><option value="name">Name (A–Z)</option><option value="shoot">Shoot date</option></select>
       </div>
     </div>
 
-    <section class="collections">
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:30"></div>
-        <div class="title">Calgary Lantern Festival</div>
-        <div class="meta">180 photos · Aug 14, 2026</div>
-      </a>
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:330"></div>
-        <div class="title">Chen-Martinez Wedding</div>
-        <div class="meta">310 photos · Sep 5, 2026</div>
-      </a>
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:190"></div>
-        <div class="title">The Land of Fire and Ice-2026</div>
-        <div class="meta">540 photos · Oct 3–11, 2026</div>
-      </a>
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:50"></div>
-        <div class="title">Favourites</div>
-        <div class="meta">24 photos</div>
-      </a>
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:110"></div>
-        <div class="title">Lake View</div>
-        <div class="meta">62 photos · Jun 2026</div>
-      </a>
-      <a class="collection" href="collection.html">
-        <div class="thumb" style="--h:260"></div>
-        <div class="title">Downtown Architecture</div>
-        <div class="meta">88 photos · May 2026</div>
-      </a>
-    </section>
+    <section class="collections" data-list="active"></section>
   </main>
 </div>
+
+<script src="app.js"></script>
 </body>
 </html>

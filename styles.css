@@ -208,8 +208,10 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 .icon-btn { background: none; border: 0; font-size: 20px; line-height: 1; color: var(--muted); padding: 4px; }
 
 /* ---------- Dialogs ---------- */
-dialog { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;
-  border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+/* Centred on screen: inset 0 + margin auto (the global margin reset would otherwise pin it to the corner). */
+dialog { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100vh - 32px); overflow-y: auto;
+  border: 0; border-radius: 12px; padding: 0; width: min(440px, calc(100% - 32px)); box-shadow: 0 20px 50px rgba(0,0,0,.3);
+  background: var(--surface); color: var(--text); }
 dialog::backdrop { background: rgba(20,20,20,.45); }
 dialog .d-body { padding: 22px 22px 8px; }
 dialog h2 { font-size: 18px; margin-bottom: 8px; }
@@ -217,8 +219,7 @@ dialog p { color: var(--muted); margin-bottom: 12px; }
 dialog .d-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 14px 22px 20px; }
 dialog .warn-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--danger-soft); color: var(--danger);
   display: grid; place-items: center; font-weight: 900; font-size: 20px; margin-bottom: 10px; }
-.sale-editor { position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;
-  width: min(520px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; }
+.sale-editor { width: min(520px, calc(100% - 32px)); max-height: 90vh; }
 .sale-editor .d-body .field:last-child { margin-bottom: 0; }
 .sale-editor .d-actions { border-top: 1px solid var(--border); }
 .sale-editor .sale-delete { margin-right: auto; }
@@ -306,3 +307,68 @@ tr.new td { background: var(--accent-soft); }
 }
 td { white-space: nowrap; }
 .photo-cell { white-space: normal; min-width: 160px; }
+
+/* ---------- Working prototype additions ---------- */
+/* Real image thumbnails (uploaded photos) */
+.thumb.has-img { background-size: cover; background-position: center; }
+.thumb.has-img::after { display: none; }
+.photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--radius); }
+.grid .empty, .collections .empty { grid-column: 1 / -1; padding: 40px 16px; text-align: center; color: var(--muted);
+  background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+/* Filters */
+.filter-group .date-label { padding: 4px 0 2px; font-size: 13px; color: var(--muted); }
+.error-text-inline { color: var(--danger); font-size: 12px; }
+
+/* Edit Details drawer pushes the page over instead of covering it */
+.app, .bulk-bar { transition: margin-right .2s ease, right .2s ease, transform .2s ease; }
+body.drawer-open .app { margin-right: 380px; }
+body.drawer-open .bulk-bar { right: calc(380px + 32px); }
+.drawer .preview { background-size: cover; background-position: center; }
+.drawer .row { display: flex; gap: 8px; align-items: center; }
+.drawer .row select { flex: 1; min-width: 0; }
+.drawer .in-colls { margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #ecece8; color: var(--text); font-size: 12px; }
+.field.invalid #ed-coll-new, .field.invalid #ed-name { outline: 2px solid var(--danger); outline-offset: 2px; }
+
+/* Upload */
+.dropzone { cursor: pointer; transition: border-color .15s, background .15s; }
+.dropzone:hover, .dropzone:focus-visible { border-color: var(--accent); outline: none; }
+.dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+#file-errors { position: relative; padding-right: 36px; }
+#file-errors ul { margin: 6px 0 6px 18px; }
+.alert-close { position: absolute; top: 6px; right: 6px; font-size: 14px; color: var(--danger); }
+#upload-empty { padding: 16px 0 4px; }
+.mini-grid .badge.ext { display: block; top: auto; bottom: 6px; left: 6px; right: auto; font-size: 10px; }
+.mini-grid .photo.loading .thumb { opacity: .5; }
+.mini-grid.editing .photo.selected .thumb { border-color: var(--select); }
+.up-preview-wrap { margin-bottom: 14px; }
+.up-preview-wrap .preview { display: block; width: 140px; aspect-ratio: 4/3; border-radius: var(--radius); border: 0; padding: 0;
+  cursor: zoom-in; position: relative;
+  background: linear-gradient(160deg, hsl(var(--h) 45% 72%), hsl(calc(var(--h) + 40) 40% 45%)); }
+.up-preview-wrap .preview.has-img { background-size: cover; background-position: center; }
+.up-preview-wrap .preview.stack { box-shadow: 6px -6px 0 -1px var(--surface), 6px -6px 0 0 var(--border), 12px -12px 0 -1px var(--surface), 12px -12px 0 0 var(--border); margin-top: 12px; }
+.up-preview-wrap .preview .badge.ext { top: auto; bottom: 6px; left: 6px; right: auto; font-size: 10px; }
+.up-preview-wrap .preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.up-preview-wrap .hint { margin-top: 6px; word-break: break-all; }
+.mini-grid:not(.editing) .photo { cursor: zoom-in; }
+
+/* Enlarged photo: just the picture and a minimize button */
+dialog.zoom { width: fit-content; max-width: 92vw; background: transparent; box-shadow: none; overflow: visible; border-radius: 0; }
+dialog.zoom::backdrop { background: rgba(10,10,10,.8); }
+dialog.zoom img { display: block; max-width: 92vw; max-height: 88vh; border-radius: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.zoom-none { width: min(560px, 80vw); aspect-ratio: 4/3; border-radius: 6px; display: grid; place-items: center; color: #fff; font-weight: 600;
+  background: linear-gradient(160deg, hsl(var(--h) 45% 50%), hsl(calc(var(--h) + 40) 40% 30%)); }
+.zoom-min { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; }
+.zoom-min:hover { background: rgba(0,0,0,.85); }
+.zoom-min:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+@media (max-width: 1100px) {
+  body.drawer-open .library { grid-template-columns: 1fr; }
+  body.drawer-open .filters { position: static; }
+}
+@media (max-width: 760px) {
+  body.drawer-open .app { margin-right: 0; }
+  body.drawer-open .bulk-bar { right: 12px; }
+}

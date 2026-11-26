@@ -21,7 +21,7 @@
     </ul>
   </nav>
 
-  <main class="main">
+  <main class="main" data-photo-view>
     <div class="page-head">
       <h1>My Photos</h1>
       <a class="btn btn-primary btn-lg" href="upload.html">⤒ Upload</a>
@@ -34,43 +34,24 @@
     </nav>
 
     <div class="library">
-      <details class="filters card" open>
-        <summary>Filters</summary>
-        <div class="filter-group">
-          <h3>Media Type</h3>
-          <label><input type="checkbox" checked> Digital</label>
-          <label><input type="checkbox" checked> Film</label>
-        </div>
-        <div class="filter-group">
-          <h3>Category</h3>
-          <label><input type="checkbox"> Architecture</label>
-          <label><input type="checkbox"> Nature</label>
-          <label><input type="checkbox"> Events</label>
-          <label><input type="checkbox"> Night Festival</label>
-        </div>
-        <div class="filter-group">
-          <h3>Capture Date</h3>
-          <input type="date" aria-label="From date">
-          <input type="date" aria-label="To date">
-        </div>
-      </details>
+      <details class="filters card" data-filters open></details>
 
       <section>
         <div class="toolbar">
           <div class="group">
-            <span class="subtitle">1,284 photos</span>
+            <span class="subtitle" data-view-count></span>
             <button class="btn" data-deselect-all>Deselect All</button>
           </div>
           <div class="group">
             <label class="subtitle" for="sort">Sort by</label>
-            <select id="sort">
-              <option>Date added (newest)</option>
-              <option>Capture date</option>
-              <option>Name (A–Z)</option>
+            <select id="sort" data-sort>
+              <option value="added">Date added (newest)</option>
+              <option value="date">Capture date</option>
+              <option value="name">Name (A–Z)</option>
             </select>
           </div>
         </div>
-        <div class="grid" data-prefix="Iceland" data-collection="The Land of Fire and Ice-2026" data-shown="16" data-total="16" data-media="mixed" data-hue="190"></div>
+        <div class="grid" data-view="all"></div>
       </section>
     </div>
   </main>

@@ -37,28 +37,14 @@
       <span class="subtitle">Archived photos are hidden from your library but not deleted. Open one to restore it.</span>
       <div class="group">
         <label class="subtitle" for="sort">Sort by</label>
-        <select id="sort"><option>Date archived</option><option>Name (A–Z)</option></select>
+        <select id="sort" data-sort><option value="archived">Date archived</option><option value="name">Name (A–Z)</option></select>
       </div>
     </div>
 
-    <section class="collections">
-      <a class="collection" href="archived-collection.html">
-        <div class="thumb" style="--h:40"></div>
-        <div class="title">Autumn Prairie Series-2026</div>
-        <div class="meta">375 photos · Archived Oct 12, 2026</div>
-      </a>
-      <a class="collection" href="archived-collection.html">
-        <div class="thumb" style="--h:210"></div>
-        <div class="title">Mountain Light-2025</div>
-        <div class="meta">52 photos · Archived Jan 6, 2026</div>
-      </a>
-      <a class="collection" href="archived-collection.html">
-        <div class="thumb" style="--h:300"></div>
-        <div class="title">Spring Portraits-2025</div>
-        <div class="meta">140 photos · Archived Jul 29, 2025</div>
-      </a>
-    </section>
+    <section class="collections" data-list="archived"></section>
   </main>
 </div>
+
+<script src="app.js"></script>
 </body>
 </html>

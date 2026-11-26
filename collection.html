@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Calgary Lantern Festival – Framewell</title>
+  <title>Collection – Framewell</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -21,7 +21,7 @@
     </ul>
   </nav>
 
-  <main class="main">
+  <main class="main" data-photo-view>
     <div class="page-head">
       <h1>My Photos</h1>
       <a class="btn btn-primary btn-lg" href="upload.html">⤒ Upload</a>
@@ -36,16 +36,33 @@
     <a class="back" href="collections.html">← Back to Collections</a>
     <div class="toolbar">
       <div>
-        <h2>Calgary Lantern Festival</h2>
-        <div class="subtitle">180 photos · Digital · Aug 14, 2026</div>
-      </div>
-      <div class="group">
-        <button class="btn" data-select-all>Select All</button>
-        <button class="btn" data-deselect-all>Deselect All</button>
+        <h2 data-view-title></h2>
+        <div class="subtitle" data-view-meta></div>
       </div>
     </div>
 
-    <div class="grid" data-prefix="Calgary_Lantern_Festival" data-collection="Calgary Lantern Festival" data-shown="12" data-total="180" data-media="digital" data-hue="20"></div>
+    <div class="library">
+      <details class="filters card" data-filters open></details>
+
+      <section>
+        <div class="toolbar">
+          <div class="group">
+            <span class="subtitle" data-view-count></span>
+            <button class="btn" data-select-all>Select All</button>
+            <button class="btn" data-deselect-all>Deselect All</button>
+          </div>
+          <div class="group">
+            <label class="subtitle" for="sort">Sort by</label>
+            <select id="sort" data-sort>
+              <option value="added">Date added (newest)</option>
+              <option value="date">Capture date</option>
+              <option value="name">Name (A–Z)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid" data-view="collection"></div>
+      </section>
+    </div>
   </main>
 </div>
 

@@ -25,48 +25,48 @@
     <a class="back" href="photos.html">← Back to My Photos</a>
     <div class="page-head"><h1>Upload Photos</h1></div>
 
-    <form class="upload-layout" data-upload data-total="180" novalidate>
+    <form class="upload-layout" data-upload novalidate>
       <section>
-        <div class="dropzone">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Add photos: drag and drop here or browse your computer">
           <div class="big">⤒</div>
           <strong>Drag &amp; drop photos here</strong>
           <div style="margin:10px 0">or</div>
-          <button type="button" class="btn">Browse my computer</button>
+          <button type="button" class="btn" id="up-browse">Browse my computer</button>
+          <input type="file" id="up-files" multiple hidden
+                 accept=".jpg,.jpeg,.png,.tif,.tiff,.cr3,.nef,.arw,image/jpeg,image/png,image/tiff">
           <div class="hint">Supports JPG, PNG, TIFF and RAW (CR3, NEF, ARW), up to 200 MB each</div>
         </div>
+        <div id="file-errors" class="alert alert-error hidden" role="alert" style="margin-top:16px"></div>
 
         <div class="card" style="margin-top:16px">
           <div class="toolbar" style="margin-bottom:4px">
-            <strong id="upload-selected-count">Selected Photos (180)</strong>
-            <span class="subtitle" id="upload-ready-count">180 / 180 ready · click a photo to preview, ✕ to remove</span>
+            <strong id="upload-selected-count">Selected Photos (0)</strong>
+            <span class="subtitle" id="upload-ready-count"></span>
           </div>
-          <div class="progress"><span style="width:100%"></span></div>
-          <div class="mini-grid grid" data-prefix="IMG_LF" data-shown="11" data-media="digital" data-hue="20" data-selectable="false"></div>
-          <div class="mini-grid" style="margin-top:10px"><div class="more-tile" id="upload-more">+169 more</div></div>
+          <div class="progress"><span id="upload-progress" style="width:0%"></span></div>
+          <div class="mini-grid grid" id="upload-grid"></div>
+          <p class="subtitle" id="upload-empty">No photos selected yet. Drag photos onto the box above or browse your computer.</p>
         </div>
       </section>
 
       <aside class="card">
         <div class="panel-head"><h2>Photo Details</h2></div>
-        <span class="scope">Applying to all 180 photos</span>
+        <span class="scope" id="up-scope">Applying to all 0 photos</span>
+        <div class="up-preview-wrap hidden" id="up-preview-wrap">
+          <button type="button" id="up-preview" class="thumb preview"></button>
+          <div class="hint" id="up-preview-name"></div>
+        </div>
         <div class="field">
-          <label><input type="checkbox" checked> Apply these details to all selected photos</label>
+          <label><input type="checkbox" id="up-apply-all" checked> Apply these details to all selected photos</label>
         </div>
 
         <div id="up-errors" class="alert alert-error hidden" role="alert"></div>
 
         <div class="field" id="f-coll">
           <label for="up-coll">Collection</label>
-          <select id="up-coll">
-            <option value="">Choose a collection…</option>
-            <option>Chen-Martinez Wedding</option>
-            <option>Favourites</option>
-            <option>Lake View</option>
-            <option>Downtown Architecture</option>
-            <option value="__new">+ New collection…</option>
-          </select>
+          <select id="up-coll"></select>
           <div class="field hidden" id="up-new-wrap" style="margin:8px 0 0">
-            <input id="up-new" type="text" placeholder="New collection name, e.g. Calgary Lantern Festival">
+            <input id="up-new" type="text" maxlength="80" placeholder="New collection name, e.g. Calgary Lantern Festival">
           </div>
           <div class="hint" id="up-target"></div>
           <div class="error-text">Choose a collection or create a new one.</div>
@@ -74,12 +74,8 @@
 
         <div class="field" id="f-cat">
           <span class="label">Category</span>
-          <div class="options" id="up-cats">
-            <label><input type="checkbox"> Architecture</label>
-            <label><input type="checkbox"> Nature</label>
-            <label><input type="checkbox"> Events</label>
-          </div>
-          <button type="button" class="link-btn" data-add-category style="margin-top:6px">＋ Add category</button>
+          <div class="options" id="up-cats"></div>
+          <button type="button" class="link-btn" id="up-add-category" style="margin-top:6px">＋ Add category</button>
           <div class="error-text">Pick at least one category.</div>
         </div>
 
@@ -93,15 +89,15 @@
         <div class="field" id="f-media">
           <span class="label">Media Type</span>
           <div class="options">
-            <label><input type="radio" name="up-media"> Digital</label>
-            <label><input type="radio" name="up-media"> Film</label>
+            <label><input type="radio" name="up-media" value="digital"> Digital</label>
+            <label><input type="radio" name="up-media" value="film"> Film</label>
           </div>
           <div class="error-text">Choose Digital or Film.</div>
         </div>
 
         <div class="actions">
-          <button type="button" class="btn" data-cancel-upload>Cancel</button>
-          <button type="submit" class="btn btn-primary btn-lg">Upload 180 photos</button>
+          <button type="button" class="btn" id="up-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-lg" id="up-submit">Upload 0 photos</button>
         </div>
       </aside>
     </form>

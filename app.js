@@ -1,258 +1,196 @@
-// Framewell horizontal prototype: renders placeholder photos, the selection /
-// bulk-action bar, the Edit Details panel, dialogs and confirmation toasts so
-// the pages can be demonstrated as user flows. Sales edits are saved locally;
-// there is no backend or shared data store.
-
-const COLLECTIONS = [
-  "Calgary Lantern Festival", "Chen-Martinez Wedding", "Chen-Martinez Wedding Highlights",
-  "The Land of Fire and Ice-2026", "Favourites", "Lake View", "Downtown Architecture",
-];
-const CATEGORIES = ["Architecture", "Nature", "Events", "Night Festival"];
+// Framewell prototype: a small hard-coded photo library that every page reads
+// and changes (filter, sort, select, edit details, add to collection, archive,
+// restore, delete, upload). Changes are kept in this browser's localStorage so
+// they carry across pages. Add ?reset to any page URL to restore the demo data.
+// There is no backend or shared data store.
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
+const plural = (n, word = "photo") => `${n} ${word}${n === 1 ? "" : "s"}`;
+const pad = (n, len = 2) => String(n).padStart(len, "0");
+const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const capitalize = s => s.charAt(0).toUpperCase() + s.slice(1);
+const hueFor = text => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const collectionURL = (name, archived = false) =>
+  `${archived ? "archived-collection" : "collection"}.html?c=${encodeURIComponent(name)}`;
 
 /* ---------- Toast ---------- */
-function toast(html) {
+function toast(html, ms = 4000) {
   let t = $(".toast");
   if (!t) { t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
   t.innerHTML = html;
   t.classList.add("show");
   clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove("show"), 4000);
+  t._timer = setTimeout(() => t.classList.remove("show"), ms);
+  return t;
 }
 
-/* ---------- Photo grid ---------- */
-function renderGrid(grid) {
-  const prefix = grid.dataset.prefix;
-  const shown = Number(grid.dataset.shown || 12);
-  const media = grid.dataset.media || "digital";   // digital | film | mixed
-  const hue = Number(grid.dataset.hue || 200);
-
-  for (let i = 1; i <= shown; i++) {
-    const isFilm = media === "film" || (media === "mixed" && i % 3 === 0);
-    const name = `${prefix}_${String(i).padStart(3, "0")}`;
-    const el = document.createElement("div");
-    el.className = "photo";
-    el.dataset.name = name;
-    el.dataset.media = isFilm ? "film" : "digital";
-    el.dataset.hue = (hue + i * 17) % 360;
-    el.innerHTML = `
-      <div class="thumb" style="--h:${el.dataset.hue}">
-        <span class="check">✓</span>
-        <span class="badge ${isFilm ? "film" : ""}">${isFilm ? "FILM" : "DIGITAL"}</span>
-        ${grid.closest("form[data-upload]") ? `<button class="remove-photo" type="button" data-remove-photo aria-label="Remove ${name}">×</button>` : ""}
-      </div>
-      <div class="name" title="${name}">${name}</div>`;
-    grid.appendChild(el);
-  }
+/* ---------- Dates ---------- */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const parseISO = iso => { const [y, m, d] = iso.split("-").map(Number); return { y, m, d }; };
+const fmtDate = iso => { const { y, m, d } = parseISO(iso); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+function addDays(iso, days) {
+  const { y, m, d } = parseISO(iso);
+  const dt = new Date(y, m - 1, d + days);
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+function fmtRange(dates) {
+  if (!dates.length) return "";
+  const sorted = [...dates].sort();
+  const a = sorted[0], b = sorted[sorted.length - 1];
+  if (a === b) return fmtDate(a);
+  const A = parseISO(a), B = parseISO(b);
+  if (A.y === B.y && A.m === B.m) return `${MONTHS[A.m - 1]} ${A.d}–${B.d}, ${A.y}`;
+  if (A.y === B.y) return `${MONTHS[A.m - 1]} ${A.d} – ${MONTHS[B.m - 1]} ${B.d}, ${A.y}`;
+  return `${fmtDate(a)} – ${fmtDate(b)}`;
 }
 
-/* ---------- Selection + bulk actions ---------- */
-function setupSelection(grid) {
-  const total = Number(grid.dataset.total || grid.children.length);
-  const collection = grid.dataset.collection || "";
-  const bar = $(".bulk-bar");
-  const deselectAllBtn = $("[data-deselect-all]");
-  const selectAllBtn = $("[data-select-all]");
-  let allSelected = false;
+/* ---------- Library data ---------- */
+const LIBRARY_KEY = "framewell-library-v1";
+const UNSORTED = "Not in a collection";
 
-  const selectedEls = () => $$(".photo.selected", grid);
-  const count = () => (allSelected ? total : selectedEls().length);
+const SEED_COLLECTIONS = [
+  { name: "Calgary Lantern Festival", prefix: "Calgary_Lantern_Festival", hue: 20, count: 18, media: "digital",
+    cats: ["Events", "Night Festival"], altCats: ["Events"], start: "2026-08-14", days: 0, updated: "2026-08-15" },
+  { name: "Chen-Martinez Wedding", prefix: "Chen_Martinez", hue: 330, count: 24, media: "digital",
+    cats: ["Events"], start: "2026-09-05", days: 0, updated: "2026-09-07" },
+  { name: "The Land of Fire and Ice-2026", prefix: "Iceland", hue: 190, count: 30, media: "mixed",
+    cats: ["Nature"], altCats: ["Nature", "Architecture"], start: "2026-10-03", days: 8, updated: "2026-10-14" },
+  { name: "Lake View", prefix: "Lake_View", hue: 110, count: 14, media: "digital",
+    cats: ["Nature"], start: "2026-06-02", days: 20, updated: "2026-06-25" },
+  { name: "Downtown Architecture", prefix: "Downtown", hue: 260, count: 16, media: "mixed",
+    cats: ["Architecture"], altCats: ["Architecture", "Night Festival"], start: "2026-05-04", days: 24, updated: "2026-05-30" },
+  { name: "Autumn Prairie Series-2026", prefix: "Autumn_Prairie", hue: 40, count: 20, media: "film",
+    cats: ["Nature"], start: "2026-09-20", days: 10, updated: "2026-10-12", archivedAt: "2026-10-12" },
+  { name: "Mountain Light-2025", prefix: "Mountain_Light", hue: 210, count: 12, media: "digital",
+    cats: ["Nature"], start: "2025-08-10", days: 5, updated: "2026-01-06", archivedAt: "2026-01-06" },
+  { name: "Spring Portraits-2025", prefix: "Spring_Portraits", hue: 300, count: 15, media: "mixed",
+    cats: ["Portraits"], start: "2025-04-12", days: 30, updated: "2025-07-29", archivedAt: "2025-07-29" },
+];
 
-  function update() {
-    const n = count();
-    bar.classList.toggle("show", n > 0);
-    deselectAllBtn?.classList.toggle("hidden", n === 0);
-    $(".count", bar).textContent = `${n} selected`;
-    $$("[data-count-label]", bar).forEach(b => { b.textContent = `${b.dataset.countLabel} ${n}`; });
-  }
-
-  function clear() {
-    allSelected = false;
-    selectedEls().forEach(p => p.classList.remove("selected"));
-    update();
-  }
-
-  function removeSelected() {   // archived / deleted / restored photos leave this view
-    const els = selectedEls();
-    const removed = els.map(p => ({ el: p, index: [...grid.children].indexOf(p) }));
-    els.forEach(p => p.remove());
-    clear();
-    return removed;
-  }
-  
-  function undoRemove(removed) {
-    removed.sort((a, b) => a.index - b.index)
-           .forEach(({ el, index }) => grid.insertBefore(el, grid.children[index] || null));
-    update();
-  }
-
-  grid.addEventListener("click", e => {
-    const photo = e.target.closest(".photo");
-    if (!photo) return;
-    allSelected = false;
-    photo.classList.toggle("selected");
-    update();
+function seedLibrary() {
+  const photos = [];
+  const collections = [];
+  const addPhoto = (prefix, i, fields) => photos.push({
+    id: `${prefix}_${pad(i, 3)}`, name: `${prefix}_${pad(i, 3)}`, src: null, archivedAt: null, ...fields,
   });
-  selectAllBtn?.addEventListener("click", () => {
-    allSelected = true;
-    $$(".photo", grid).forEach(p => p.classList.add("selected"));
-    update();
-  });
-  deselectAllBtn?.addEventListener("click", clear);
 
-  const plural = n => `${n} photo${n === 1 ? "" : "s"}`;
-
-  bar.addEventListener("click", e => {
-    const action = e.target.closest("[data-action]")?.dataset.action;
-    if (!action) return;
-    const n = count();
-    const els = selectedEls();
-
-    if (action === "edit") openEditPanel({ n, els, collection, onSave: msg => { clear(); toast(msg); } });
-    if (action === "collection") openCollectionDialog({ n, collection, onDone: msg => { clear(); toast(msg); } });
-    if (action === "archive") {
-      const removed = removeSelected();
-      toast(`${plural(n)} archived. <a href="archived.html">View Archived Photos</a> · <button class="link-btn" data-undo>Undo</button>`, 8000);
-      $("[data-undo]", $(".toast"))?.addEventListener("click", () => {
-        undoRemove(removed);
-        toast(`Archive undone. ${plural(n)} are back in your library.`);
-      });
-    }
-    if (action === "restore") {
-      removeSelected();
-      toast(`${plural(n)} restored to your library. <a href="collections.html">View Collections</a>`);
-    }
-    if (action === "delete") {
-      openDeleteDialog({
-        n,
-        onDelete: () => { removeSelected(); toast(`${plural(n)} permanently deleted.`); },
-        onArchive: () => { removeSelected(); toast(`${plural(n)} archived instead. <a href="archived.html">View Archived Photos</a>`); },
+  SEED_COLLECTIONS.forEach(c => {
+    collections.push({ name: c.name, hue: c.hue, updated: c.updated });
+    for (let i = 1; i <= c.count; i++) {
+      const film = c.media === "film" || (c.media === "mixed" && i % 3 === 0);
+      addPhoto(c.prefix, i, {
+        colls: [c.name],
+        cats: [...(c.altCats && i % 4 === 0 ? c.altCats : c.cats)],
+        date: addDays(c.start, c.days ? (i - 1) % (c.days + 1) : 0),
+        media: film ? "film" : "digital",
+        hue: (c.hue + i * 17) % 360,
+        added: Date.parse(c.updated) + i * 60000,
+        archivedAt: c.archivedAt || null,
       });
     }
   });
 
-  update();
-}
+  // Favourites holds copies of photos that also live in other collections.
+  collections.push({ name: "Favourites", hue: 50, updated: "2026-10-20" });
+  photos.forEach(p => {
+    const n = Number(p.id.slice(-3));
+    if (!p.archivedAt && n % 6 === 0 && /Calgary|Iceland|Lake_View/.test(p.id)) p.colls.push("Favourites");
+  });
 
-/* ---------- Edit Details panel (drawer) ---------- */
-function openEditPanel({ n, els, collection, onSave }) {
-  let drawer = $(".drawer");
-  if (!drawer) {
-    drawer = document.createElement("aside");
-    drawer.className = "drawer";
-    drawer.setAttribute("aria-label", "Photo details");
-    document.body.appendChild(drawer);
-  }
-  const single = n === 1 && els.length === 1;
-  const photo = single ? els[0] : null;
-  const collectionOptions = COLLECTIONS.map(c =>
-    `<option ${single && c === collection ? "selected" : ""}>${c}</option>`).join("");
-
-  drawer.innerHTML = `
-    <header>
-      <div>
-        <h2>Photo Details</h2>
-        <span class="scope">${single ? "Editing 1 photo" : `Editing ${n} photos`}</span>
-      </div>
-      <button class="icon-btn" data-close aria-label="Close">✕</button>
-    </header>
-    <div class="body">
-      <div class="preview ${single ? "" : "stack"}" style="--h:${photo ? photo.dataset.hue : 30}"></div>
-      ${single ? `
-        <div class="field">
-          <label for="ed-name">Photo Name</label>
-          <input id="ed-name" type="text" value="${photo.dataset.name}">
-        </div>` : `
-        <div class="alert alert-ok">Only the fields you change will be applied. Fields marked “Unchanged” keep each photo’s current value.</div>`}
-      <div class="field">
-        <label for="ed-coll">Collection</label>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <select id="ed-coll" style="flex:1;">
-          ${single ? "" : `<option selected>Unchanged</option>`}
-          ${collectionOptions}
-          <option value="__new">+ New collection…</option>
-        </select>
-          <button class="btn" type="button" data-panel-collection>Add to Collection</button>
-        </div>
-        <div class="hint">Changing this moves the photo${single ? "" : "s"}. To keep ${single ? "it" : "them"} here too, use “Add to Collection”.</div>
-      </div>
-      <div class="field">
-        <span class="label">Category</span>
-        <div class="options">
-          ${CATEGORIES.map(c => {
-            const checked = single ? ["Events", "Night Festival"].includes(c) : c === "Night Festival";
-            let mixed = !single && c === "Events";
-            mixed = false;
-            return `<label><input type="checkbox" ${checked ? "checked" : ""}> ${c}${mixed ? ` <span class="mixed">(some)</span>` : ""}</label>`;
-          }).join("")}
-        </div>
-      </div>
-      <div class="field">
-        <label for="ed-date">Photo Capture Date</label>
-        ${single
-          ? `<input id="ed-date" type="date" value="2026-08-14">`
-          : `<input id="ed-date" type="text" placeholder="Unchanged" onfocus="this.type='date'">`}
-        <div class="hint">Format: YYYY-MM-DD, or pick from the calendar.</div>
-      </div>
-      <div class="field">
-        <span class="label">Media Type</span>
-        <div class="options">
-          ${single ? "" : `<label><input type="radio" name="ed-media" checked> Unchanged</label>`}
-          <label><input type="radio" name="ed-media" ${single && photo.dataset.media === "digital" ? "checked" : ""}> Digital</label>
-          <label><input type="radio" name="ed-media" ${single && photo.dataset.media === "film" ? "checked" : ""}> Film</label>
-        </div>
-      </div>
-    </div>
-    <footer>
-      <button class="btn" data-close>Cancel</button>
-      <button class="btn btn-primary" data-save>Save changes${single ? "" : ` to ${n} photos`}</button>
-    </footer>`;
-
-  requestAnimationFrame(() => drawer.classList.add("open"));
-  const close = () => drawer.classList.remove("open");
-  $$("[data-close]", drawer).forEach(b => b.addEventListener("click", close));
-  $("[data-panel-collection]", drawer)?.addEventListener("click", () => {
-    close();
-    openCollectionDialog({
-      n,
-      collection,
-      onDone: msg => toast(msg),
+  // A few recent photos that are not in any collection yet.
+  for (let i = 1; i <= 6; i++) {
+    addPhoto("IMG", 411 + i, {
+      colls: [], cats: ["Nature"], date: addDays("2026-11-01", i % 3), media: "digital",
+      hue: (150 + i * 37) % 360, added: Date.parse("2026-11-03") + i * 60000,
     });
-  });
-  $("#ed-coll", drawer).addEventListener("change", e => {
-    if (e.target.value === "__new") {
-      const name = prompt("New collection name");
-      if (name) { e.target.insertAdjacentHTML("afterbegin", `<option selected>${name}</option>`); }
-      else e.target.selectedIndex = 0;
+  }
+
+  return {
+    version: 1,
+    categories: ["Architecture", "Nature", "Events", "Night Festival", "Portraits"],
+    collections,
+    photos,
+  };
+}
+
+function loadLibrary() {
+  try {
+    const raw = localStorage.getItem(LIBRARY_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.version === 1 && Array.isArray(data.photos) && Array.isArray(data.collections)) return data;
     }
-  });
-  $("[data-save]", drawer).addEventListener("click", () => {
-    close();
-    const coll = $("#ed-coll", drawer).value;
-    if (single) {
-      const newName = $("#ed-name", drawer).value.trim() || photo.dataset.name;
-      photo.dataset.name = newName;
-      $(".name", photo).textContent = newName;
-      const moved = coll !== collection ? ` and moved to ${coll}` : "";
-      onSave(`“${newName}” saved${moved}.`);
-    } else {
-      const moved = coll !== "Unchanged" && coll !== collection ? ` and moved to ${coll}` : "";
-      onSave(`Changes saved to ${n} photos${moved}.`);
-    }
-  });
+  } catch (error) {
+    console.error("Unable to load the saved library.", error);
+  }
+  return seedLibrary();
+}
+
+function saveLibrary({ quiet = false } = {}) {
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(lib));
+    return true;
+  } catch (error) {
+    console.error("Unable to save the library.", error);
+    if (!quiet) toast("Changes couldn't be saved in this browser, so they will be lost when you leave the page.");
+    return false;
+  }
+}
+
+if (new URLSearchParams(location.search).has("reset")) {
+  try { localStorage.removeItem(LIBRARY_KEY); localStorage.removeItem("framewell-sales-v1"); } catch { /* storage blocked */ }
+  history.replaceState(null, "", location.pathname);
+}
+const lib = loadLibrary();
+
+const activePhotos = () => lib.photos.filter(p => !p.archivedAt);
+const inGroup = (p, name) => (name === UNSORTED ? p.colls.length === 0 : p.colls.includes(name));
+const collectionNames = () => lib.collections.map(c => c.name);
+function ensureCollection(name) {
+  let c = lib.collections.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!c) { c = { name, hue: hueFor(name), updated: todayISO() }; lib.collections.push(c); }
+  return c.name;
+}
+function touchCollections(names) {
+  const day = todayISO();
+  names.forEach(n => { const c = lib.collections.find(x => x.name === n); if (c) c.updated = day; });
+}
+function mediaLabel(photos) {
+  const kinds = new Set(photos.map(p => p.media));
+  return kinds.size === 2 ? "Digital and film" : kinds.has("film") ? "Film" : "Digital";
+}
+
+/* ---------- Thumbnails ---------- */
+function thumbAttrs(p, extraClass = "") {
+  const img = p.src ? `;background-image:url('${p.src}')` : "";
+  return `class="thumb ${p.src ? "has-img" : ""} ${extraClass}" style="--h:${p.hue}${img}"`;
+}
+
+function photoTile(p, selected) {
+  const film = p.media === "film";
+  return `
+    <div class="photo ${selected ? "selected" : ""}" data-id="${escapeHTML(p.id)}" role="button" tabindex="0"
+         aria-pressed="${selected}" aria-label="${escapeHTML(p.name)}">
+      <div ${thumbAttrs(p)}>
+        <span class="check">✓</span>
+        <span class="badge ${film ? "film" : ""}">${film ? "FILM" : "DIGITAL"}</span>
+      </div>
+      <div class="name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
+    </div>`;
 }
 
 /* ---------- Dialogs ---------- */
-function makeDialog(html) {
+function makeDialog(html, className = "") {
   const d = document.createElement("dialog");
+  if (className) d.className = className;
   d.innerHTML = html;
   document.body.appendChild(d);
   d.addEventListener("close", () => d.remove());
+  d.addEventListener("click", e => { if (e.target === d) d.close(); });   // click on the backdrop
   $$("[data-cancel]", d).forEach(b => b.addEventListener("click", () => d.close()));
   d.showModal();
   return d;
@@ -262,135 +200,910 @@ function openDeleteDialog({ n, onDelete, onArchive }) {
   const d = makeDialog(`
     <div class="d-body">
       <div class="warn-icon">!</div>
-      <h2>Permanently delete ${n} photo${n === 1 ? "" : "s"}?</h2>
-      <p>Deletion cannot be undone. If you might need ${n === 1 ? "it" : "them"} later, archive instead. Archived photos are hidden from your library but can be restored.</p>
+      <h2>Permanently delete ${plural(n)}?</h2>
+      <p>Deletion cannot be undone.${onArchive ? ` If you might need ${n === 1 ? "it" : "them"} later, archive instead. Archived photos are hidden from your library but can be restored.` : ""}</p>
     </div>
     <div class="d-actions">
       <button class="btn" data-cancel>Cancel</button>
-      <button class="btn" data-archive>Archive Instead</button>
+      ${onArchive ? `<button class="btn" data-archive>Archive Instead</button>` : ""}
       <button class="btn btn-danger" data-delete>Delete ${n}</button>
     </div>`);
   $("[data-delete]", d).addEventListener("click", () => { d.close(); onDelete(); });
-  $("[data-archive]", d).addEventListener("click", () => { d.close(); onArchive(); });
+  $("[data-archive]", d)?.addEventListener("click", () => { d.close(); onArchive(); });
 }
 
-function openCollectionDialog({ n, collection, onDone }) {
+// Copy or move photos into another collection. Changes the library, then calls onDone(message).
+function openCollectionDialog({ photos, context, onDone }) {
+  const n = photos.length;
+  const options = collectionNames().filter(name => name !== context && !photos.every(p => p.colls.includes(name)));
+  const hasCurrent = Boolean(context) || photos.some(p => p.colls.length);
+  const from = context || (n === 1 && photos[0].colls.length === 1 ? photos[0].colls[0] : "their current collections");
   const d = makeDialog(`
-    <div class="d-body">
-      <h2>Add ${n} photo${n === 1 ? "" : "s"} to a collection</h2>
-      <div class="field">
-        <label for="ac-coll">Collection</label>
-        <select id="ac-coll">
-          ${COLLECTIONS.filter(c => c !== collection).map(c => `<option>${c}</option>`).join("")}
-          <option value="__new">+ New collection…</option>
-        </select>
-      </div>
-      <div class="field hidden" id="ac-new-wrap">
-        <label for="ac-new">New collection name</label>
-        <input id="ac-new" type="text" placeholder="e.g. Chen-Martinez Wedding Highlights">
-      </div>
-      <div class="field">
-        <span class="label">How?</span>
-        <div class="options" style="flex-direction:column;align-items:flex-start">
-          <label><input type="radio" name="ac-mode" value="copy" checked> Copy: keep them in ${collection || "their current collection"} too</label>
-          <label><input type="radio" name="ac-mode" value="move"> Move: take them out of ${collection || "their current collection"}</label>
-        </div>
-      </div>
-    </div>
-    <div class="d-actions">
-      <button class="btn" data-cancel>Cancel</button>
-      <button class="btn btn-primary" data-ok>Add ${n} photo${n === 1 ? "" : "s"}</button>
-    </div>`);
-  const sel = $("#ac-coll", d);
-  sel.addEventListener("change", () => $("#ac-new-wrap", d).classList.toggle("hidden", sel.value !== "__new"));
-  $("[data-ok]", d).addEventListener("click", () => {
-    const target = sel.value === "__new" ? ($("#ac-new", d).value.trim() || "New collection") : sel.value;
-    const mode = $("input[name=ac-mode]:checked", d).value;
-    d.close();
-    onDone(`${n} photo${n === 1 ? "" : "s"} ${mode === "copy" ? "copied" : "moved"} to ${target}.`);
-  });
-}
-
-/* ---------- Upload page ---------- */
-function setupUpload(form) {
-  let total = Number(form.dataset.total);
-  const initialTotal = total;
-  const coll = $("#up-coll", form);
-  const newWrap = $("#up-new-wrap", form);
-  const target = $("#up-target", form);
-  const photoGrid = $(".mini-grid.grid", form);
-  const selectedCount = $("#upload-selected-count", form);
-  const readyCount = $("#upload-ready-count", form);
-  const moreTile = $("#upload-more", form);
-  const uploadButton = $("button[type=submit]", form);
-
-  function updatePhotoCount() {
-    const visible = $$(".photo", photoGrid).length;
-    selectedCount.textContent = `Selected Photos (${total})`;
-    readyCount.textContent = `${total} / ${total} ready · click a photo to preview, ✕ to remove`;
-    moreTile.textContent = `+${Math.max(total - visible, 0)} more`;
-    moreTile.classList.toggle("hidden", total <= visible);
-    uploadButton.textContent = `Upload ${total} photos`;
-  }
-
-  photoGrid.addEventListener("click", e => {
-    const removeButton = e.target.closest("[data-remove-photo]");
-    if (!removeButton) return;
-    e.preventDefault();
-    e.stopPropagation();
-    removeButton.closest(".photo").remove();
-    total -= 1;
-    updatePhotoCount();
-  });
-  updatePhotoCount();
-
-  function showTarget() {
-    const name = coll.value === "__new" ? $("#up-new", form).value.trim() : coll.value;
-    newWrap.classList.toggle("hidden", coll.value !== "__new");
-    target.textContent = name ? `Uploading to: ${name}` : "";
-  }
-  coll.addEventListener("change", showTarget);
-  $("#up-new", form).addEventListener("input", showTarget);
-
-  // Add category dialog: placeholder text, duplicate warning, new category arrives checked
-  $("[data-add-category]", form).addEventListener("click", () => {
-    const d = makeDialog(`
+    <form method="dialog" novalidate>
       <div class="d-body">
-        <h2>Add a new category</h2>
-        <p>The new category is added to your category list and applied to these ${total} photos.</p>
+        <h2>Add ${plural(n)} to a collection</h2>
         <div class="field">
-          <label for="cat-name">Category name</label>
-          <input id="cat-name" type="text" placeholder="e.g. Night Festival">
-          <div class="hint hidden" id="cat-warn" style="color:var(--danger)"></div>
+          <label for="ac-coll">Collection</label>
+          <select id="ac-coll">
+            ${options.map(c => `<option>${escapeHTML(c)}</option>`).join("")}
+            <option value="__new" ${options.length ? "" : "selected"}>+ New collection…</option>
+          </select>
+        </div>
+        <div class="field ${options.length ? "hidden" : ""}" id="ac-new-wrap">
+          <label for="ac-new">New collection name</label>
+          <input id="ac-new" type="text" placeholder="e.g. Chen-Martinez Wedding Highlights" maxlength="80">
+          <div class="error-text">Enter a name for the new collection.</div>
+        </div>
+        <div class="field ${hasCurrent ? "" : "hidden"}">
+          <span class="label">How?</span>
+          <div class="options" style="flex-direction:column;align-items:flex-start">
+            <label><input type="radio" name="ac-mode" value="copy" checked> Copy: keep ${n === 1 ? "it" : "them"} in ${escapeHTML(from)} too</label>
+            <label><input type="radio" name="ac-mode" value="move"> Move: take ${n === 1 ? "it" : "them"} out of ${escapeHTML(from)}</label>
+          </div>
         </div>
       </div>
       <div class="d-actions">
-        <button class="btn" data-cancel>Cancel</button>
-        <button class="btn btn-primary" data-create>Create</button>
+        <button class="btn" type="button" data-cancel>Cancel</button>
+        <button class="btn btn-primary" type="submit" data-ok>Add ${plural(n)}</button>
+      </div>
+    </form>`);
+  const sel = $("#ac-coll", d), newWrap = $("#ac-new-wrap", d), newInput = $("#ac-new", d);
+  sel.addEventListener("change", () => {
+    newWrap.classList.toggle("hidden", sel.value !== "__new");
+    if (sel.value === "__new") newInput.focus();
+  });
+  newInput.addEventListener("input", () => newWrap.classList.remove("invalid"));
+  $("form", d).addEventListener("submit", e => {
+    e.preventDefault();
+    const typed = newInput.value.trim();
+    if (sel.value === "__new" && !typed) { newWrap.classList.add("invalid"); newInput.focus(); return; }
+    const target = sel.value === "__new" ? ensureCollection(typed) : sel.value;
+    const mode = $("input[name=ac-mode]:checked", d).value;
+    const touched = new Set([target]);
+    photos.forEach(p => {
+      if (mode === "move") {
+        p.colls.forEach(c => { if (!context || c === context) touched.add(c); });
+        p.colls = context ? p.colls.filter(c => c !== context) : [];
+      }
+      if (!p.colls.includes(target)) p.colls.push(target);
+    });
+    touchCollections(touched);
+    d.close();
+    onDone(`${plural(n)} ${mode === "copy" ? "copied" : "moved"} to ${escapeHTML(target)}. <a href="${collectionURL(target)}">View collection</a>`);
+  });
+}
+
+/* ---------- Edit Details panel (drawer) ---------- */
+// Follows the current selection while open: selecting more photos updates it,
+// and edits you have already made are kept. Only changed fields are applied.
+const EditPanel = (() => {
+  let drawer = null, ctx = null, dirty = null;
+
+  function ensure() {
+    if (drawer) return;
+    drawer = document.createElement("aside");
+    drawer.className = "drawer";
+    drawer.setAttribute("aria-label", "Photo details");
+    document.body.appendChild(drawer);
+    drawer.addEventListener("input", onInput);
+    drawer.addEventListener("change", onInput);
+    drawer.addEventListener("click", onClick);
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && ctx && !$("dialog[open]")) close(); });
+  }
+
+  function open(context) {
+    ensure();
+    ctx = context;
+    dirty = { cats: {} };
+    render();
+    requestAnimationFrame(() => drawer.classList.add("open"));
+    document.body.classList.add("drawer-open");
+  }
+
+  function close() {
+    if (!drawer) return;
+    drawer.classList.remove("open");
+    document.body.classList.remove("drawer-open");
+    ctx = null;
+  }
+
+  function refresh() {
+    if (!ctx) return;
+    if (!ctx.selected().length) { close(); return; }
+    render();
+  }
+
+  function render() {
+    const sel = ctx.selected();
+    const n = sel.length, single = n === 1, p = sel[0];
+    if (dirty.nameFor && dirty.nameFor !== p.id) { delete dirty.name; delete dirty.nameFor; }
+
+    const common = fn => { const vals = new Set(sel.map(fn)); return vals.size === 1 ? [...vals][0] : null; };
+    const sharedDate = common(x => x.date), sharedMedia = common(x => x.media);
+    const memberships = collectionNames().concat(UNSORTED)
+      .map(name => ({ name, count: sel.filter(x => inGroup(x, name)).length }))
+      .filter(m => m.count);
+    const current = single && p.colls.length === 1 ? p.colls[0] : null;
+    const move = dirty.move ?? "";
+    const dateValue = dirty.date ?? sharedDate ?? "";
+
+    let dateHint = "Format: YYYY-MM-DD, or pick from the calendar.";
+    if (!single && dirty.date) dateHint = `All ${n} photos will be set to ${fmtDate(dirty.date)}. <button type="button" class="link-btn" data-reset-date>Keep unchanged</button>`;
+    else if (!single && sharedDate) dateHint = `All ${n} photos were taken on ${fmtDate(sharedDate)}. Pick a new date to change them all.`;
+    else if (!single) dateHint = `Unchanged: these photos have different capture dates. Pick a date from the calendar to give them all the same one.`;
+
+    const preview = single
+      ? `<div ${thumbAttrs(p, "preview")}></div>`
+      : `<div class="preview stack" style="--h:${p.hue}"></div>`;
+
+    drawer.innerHTML = `
+      <header>
+        <div>
+          <h2>Photo Details</h2>
+          <span class="scope">${single ? "Editing 1 photo" : `Editing ${n} photos`}</span>
+        </div>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+      <div class="body">
+        ${preview}
+        ${single ? `
+          <div class="field" id="ed-name-field">
+            <label for="ed-name">Photo Name</label>
+            <input id="ed-name" type="text" maxlength="120" value="${escapeHTML(dirty.name ?? p.name)}">
+            <div class="error-text">The photo needs a name.</div>
+          </div>` : `
+          <div class="alert alert-ok">Only the fields you change will be applied. Fields marked “Unchanged” keep each photo’s current value. Selecting more photos updates this panel.</div>`}
+        <div class="field" id="ed-coll-field">
+          <label for="ed-coll">Collection</label>
+          <div class="hint in-colls">${single ? "Currently in" : "Selected photos are in"}:
+            ${memberships.map(m => `<span class="chip">${escapeHTML(m.name)}${!single && m.count < n ? ` (${m.count} of ${n})` : ""}</span>`).join("")}
+          </div>
+          <div class="row">
+            <select id="ed-coll">
+              <option value="" ${move === "" ? "selected" : ""}>${current ? `${escapeHTML(current)} (current)` : "Unchanged"}</option>
+              ${collectionNames().filter(c => c !== current).map(c =>
+                `<option ${move === c ? "selected" : ""}>${escapeHTML(c)}</option>`).join("")}
+              <option value="__new" ${move === "__new" ? "selected" : ""}>+ New collection…</option>
+            </select>
+            <button class="btn" type="button" data-panel-collection>Add to Collection</button>
+          </div>
+          <div class="${move === "__new" ? "" : "hidden"}" id="ed-coll-new-wrap" style="margin-top:8px">
+            <input id="ed-coll-new" type="text" maxlength="80" placeholder="New collection name" value="${escapeHTML(dirty.newColl || "")}">
+          </div>
+          <div class="hint">Changing this moves the photo${single ? "" : "s"} out of ${escapeHTML(ctx.context || (current ? current : "their current collections"))}. To keep ${single ? "it" : "them"} there too, use “Add to Collection”.</div>
+          <div class="error-text">Enter a name for the new collection.</div>
+        </div>
+        <div class="field">
+          <span class="label">Category</span>
+          <div class="options">
+            ${lib.categories.map(c => {
+              const count = sel.filter(x => x.cats.includes(c)).length;
+              const state = c in dirty.cats ? dirty.cats[c] : count === n ? true : count === 0 ? false : "some";
+              return `<label><input type="checkbox" data-cat="${escapeHTML(c)}" ${state === true ? "checked" : ""} ${state === "some" ? "data-some" : ""}> ${escapeHTML(c)}${state === "some" ? ` <span class="mixed">(${count} of ${n})</span>` : ""}</label>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="field">
+          <label for="ed-date">Photo Capture Date</label>
+          <input id="ed-date" type="date" value="${dateValue}">
+          <div class="hint" id="ed-date-hint">${dateHint}</div>
+        </div>
+        <div class="field">
+          <span class="label">Media Type</span>
+          <div class="options">
+            ${single ? "" : `<label><input type="radio" name="ed-media" value="" ${!dirty.media ? "checked" : ""}> Unchanged <span class="mixed">${sharedMedia ? `(all ${sharedMedia})` : "(mixed)"}</span></label>`}
+            ${["digital", "film"].map(m => {
+              const checked = (dirty.media ?? (single ? p.media : "")) === m;
+              return `<label><input type="radio" name="ed-media" value="${m}" ${checked ? "checked" : ""}> ${capitalize(m)}</label>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+      <footer>
+        <button class="btn" data-close>Cancel</button>
+        <button class="btn btn-primary" data-save>Save changes${single ? "" : ` to ${n} photos`}</button>
+      </footer>`;
+    $$("input[data-some]", drawer).forEach(box => { box.indeterminate = true; });
+  }
+
+  function onInput(e) {
+    const t = e.target;
+    if (t.id === "ed-name") { dirty.name = t.value; dirty.nameFor = ctx.selected()[0].id; $("#ed-name-field", drawer).classList.remove("invalid"); }
+    if (t.id === "ed-coll") {
+      dirty.move = t.value;
+      $("#ed-coll-new-wrap", drawer).classList.toggle("hidden", t.value !== "__new");
+      if (t.value === "__new" && e.type === "change") $("#ed-coll-new", drawer).focus();
+    }
+    if (t.id === "ed-coll-new") { dirty.newColl = t.value; $("#ed-coll-field", drawer).classList.remove("invalid"); }
+    if (t.dataset.cat) { dirty.cats[t.dataset.cat] = t.checked; t.parentElement.querySelector(".mixed")?.remove(); }
+    if (t.id === "ed-date" && e.type === "change") {
+      if (t.value) dirty.date = t.value; else delete dirty.date;
+      render();
+    }
+    if (t.name === "ed-media") { if (t.value) dirty.media = t.value; else delete dirty.media; }
+  }
+
+  function onClick(e) {
+    if (e.target.closest("[data-close]")) close();
+    if (e.target.closest("[data-reset-date]")) { delete dirty.date; render(); }
+    if (e.target.closest("[data-save]")) save();
+    if (e.target.closest("[data-panel-collection]")) {
+      const c = ctx;
+      openCollectionDialog({
+        photos: c.selected(), context: c.context,
+        onDone: msg => { c.onChange(); toast(msg); refresh(); },
+      });
+    }
+  }
+
+  function save() {
+    const sel = ctx.selected();
+    const n = sel.length, single = n === 1;
+    const newName = single && dirty.name !== undefined ? dirty.name.trim() : null;
+    if (newName === "") { $("#ed-name-field", drawer).classList.add("invalid"); $("#ed-name", drawer).focus(); return; }
+    const typedColl = (dirty.newColl || "").trim();
+    if (dirty.move === "__new" && !typedColl) { $("#ed-coll-field", drawer).classList.add("invalid"); $("#ed-coll-new", drawer).focus(); return; }
+    const target = dirty.move === "__new" ? ensureCollection(typedColl) : dirty.move || null;
+
+    const touched = new Set();
+    sel.forEach(p => {
+      if (newName) p.name = newName;
+      if (target) {
+        p.colls.forEach(c => { if (!ctx.context || c === ctx.context) touched.add(c); });
+        p.colls = ctx.context ? p.colls.filter(c => c !== ctx.context) : [];
+        if (!p.colls.includes(target)) p.colls.push(target);
+        touched.add(target);
+      }
+      Object.entries(dirty.cats).forEach(([cat, on]) => {
+        p.cats = p.cats.filter(c => c !== cat);
+        if (on) p.cats.push(cat);
+      });
+      if (dirty.date) p.date = dirty.date;
+      if (dirty.media) p.media = dirty.media;
+      p.colls.forEach(c => touched.add(c));
+    });
+    touchCollections(touched);
+
+    const moved = target ? ` and moved to ${escapeHTML(target)}` : "";
+    const msg = single ? `“${escapeHTML(sel[0].name)}” saved${moved}.` : `Changes saved to ${n} photos${moved}.`;
+    const onSave = ctx.onSave;
+    close();
+    onSave(msg);
+  }
+
+  return { open, close, refresh };
+})();
+
+/* ---------- Photo views: All Photos, a collection, an archived collection ---------- */
+function filtersMarkup() {
+  return `
+    <summary>Filters</summary>
+    <div class="filter-group">
+      <h3>Media Type</h3>
+      <label><input type="checkbox" data-f-media value="digital" checked> Digital</label>
+      <label><input type="checkbox" data-f-media value="film" checked> Film</label>
+    </div>
+    <div class="filter-group">
+      <h3>Category</h3>
+      ${lib.categories.map(c => `<label><input type="checkbox" data-f-cat value="${escapeHTML(c)}"> ${escapeHTML(c)}</label>`).join("")}
+    </div>
+    <div class="filter-group">
+      <h3>Capture Date</h3>
+      <label class="date-label" for="f-from">From</label>
+      <input id="f-from" type="date" data-f-from>
+      <label class="date-label" for="f-to">To</label>
+      <input id="f-to" type="date" data-f-to>
+      <div class="hint error-text-inline hidden" data-f-date-warn>“From” is after “To”, so no photos can match.</div>
+    </div>
+    <button type="button" class="link-btn" data-clear-filters>Clear filters</button>`;
+}
+
+const SORTERS = {
+  added: (a, b) => b.added - a.added,
+  date: (a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, undefined, { numeric: true }),
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
+  archived: (a, b) => (b.archivedAt || "").localeCompare(a.archivedAt || "") || a.name.localeCompare(b.name, undefined, { numeric: true }),
+};
+
+function setupPhotoView(root) {
+  const grid = $(".grid[data-view]", root);
+  const kind = grid.dataset.view;            // all | collection | archived
+  const params = new URLSearchParams(location.search);
+  const bar = $(".bulk-bar");
+  const countEl = $("[data-view-count]", root);
+  const sortSel = $("[data-sort]", root);
+  const filtersEl = $("[data-filters]", root);
+  const selectAllBtn = $("[data-select-all]", root);
+  const deselectAllBtn = $("[data-deselect-all]", root);
+  const selected = new Set();
+  let visible = [];
+
+  let groupName = null;
+  if (kind === "collection") groupName = params.get("c") || collectionNames()[0];
+  if (kind === "archived") groupName = params.get("c") || archivedGroups()[0]?.name || "";
+  const context = groupName && groupName !== UNSORTED ? groupName : null;
+
+  if (kind === "collection" && !lib.collections.some(c => c.name === groupName)) {
+    $("[data-view-title]", root).textContent = "Collection not found";
+    $("[data-view-meta]", root).innerHTML = `It may have been renamed or removed. <a class="link-btn" href="collections.html">Back to Collections</a>`;
+    root.querySelector(".library")?.classList.add("hidden");
+    $$("[data-select-all], [data-deselect-all], [data-sort]", root).forEach(el => el.closest(".group")?.classList.add("hidden"));
+    return;
+  }
+  if (groupName) {
+    $("[data-view-title]", root).textContent = groupName;
+    document.title = `${groupName}${kind === "archived" ? " (Archived)" : ""} – Framewell`;
+  }
+
+  const base = () => {
+    if (kind === "all") return activePhotos();
+    if (kind === "collection") return activePhotos().filter(p => p.colls.includes(groupName));
+    return lib.photos.filter(p => p.archivedAt && inGroup(p, groupName));
+  };
+
+  // Filters
+  const filters = { media: new Set(["digital", "film"]), cats: new Set(), from: "", to: "" };
+  filtersEl.innerHTML = filtersMarkup();
+  const isFiltering = () => filters.media.size < 2 || filters.cats.size > 0 || filters.from || filters.to;
+  filtersEl.addEventListener("change", e => {
+    const t = e.target;
+    if (t.matches("[data-f-media]")) t.checked ? filters.media.add(t.value) : filters.media.delete(t.value);
+    if (t.matches("[data-f-cat]")) t.checked ? filters.cats.add(t.value) : filters.cats.delete(t.value);
+    if (t.matches("[data-f-from]")) filters.from = t.value;
+    if (t.matches("[data-f-to]")) filters.to = t.value;
+    render();
+  });
+  function clearFilters() {
+    filters.media = new Set(["digital", "film"]); filters.cats.clear(); filters.from = filters.to = "";
+    $$("[data-f-media]", filtersEl).forEach(b => { b.checked = true; });
+    $$("[data-f-cat]", filtersEl).forEach(b => { b.checked = false; });
+    $("[data-f-from]", filtersEl).value = $("[data-f-to]", filtersEl).value = "";
+    render();
+  }
+  $("[data-clear-filters]", filtersEl).addEventListener("click", clearFilters);
+  sortSel.addEventListener("change", render);
+
+  function render() {
+    const all = base();
+    const shown = all.filter(p =>
+      filters.media.has(p.media) &&
+      (!filters.cats.size || p.cats.some(c => filters.cats.has(c))) &&
+      (!filters.from || p.date >= filters.from) &&
+      (!filters.to || p.date <= filters.to));
+    visible = shown.sort(SORTERS[sortSel.value] || SORTERS.added);
+    const ids = new Set(visible.map(p => p.id));
+    [...selected].forEach(id => { if (!ids.has(id)) selected.delete(id); });
+
+    grid.innerHTML = visible.map(p => photoTile(p, selected.has(p.id))).join("") || `
+      <div class="empty">
+        ${all.length
+          ? `No photos match your filters. <button type="button" class="link-btn" data-clear>Clear filters</button>`
+          : kind === "archived"
+            ? `Nothing left here. Every photo has been restored or deleted. <a class="link-btn" href="archived.html">Back to Archived Photos</a>`
+            : kind === "collection"
+              ? `No photos in this collection yet. <a class="link-btn" href="upload.html">Upload photos</a>`
+              : `No photos yet. <a class="link-btn" href="upload.html">Upload photos</a>`}
+      </div>`;
+    $("[data-clear]", grid)?.addEventListener("click", clearFilters);
+
+    countEl && (countEl.textContent = isFiltering() ? `${visible.length} of ${plural(all.length)}` : plural(all.length));
+    $("[data-f-date-warn]", filtersEl).classList.toggle("hidden", !(filters.from && filters.to && filters.from > filters.to));
+    const meta = $("[data-view-meta]", root);
+    if (meta && groupName) {
+      const range = fmtRange(all.map(p => p.date));
+      meta.textContent = kind === "archived"
+        ? [plural(all.length), all.length ? `Archived ${fmtDate(all.map(p => p.archivedAt).sort().pop())}` : ""].filter(Boolean).join(" · ")
+        : [plural(all.length), all.length ? mediaLabel(all) : "", range].filter(Boolean).join(" · ");
+    }
+    update();
+  }
+
+  const selectedPhotos = () => lib.photos.filter(p => selected.has(p.id));
+
+  function update() {
+    const n = selected.size;
+    bar.classList.toggle("show", n > 0);
+    deselectAllBtn?.classList.toggle("hidden", n === 0);
+    $(".count", bar).textContent = `${n} selected`;
+    $$("[data-count-label]", bar).forEach(b => { b.textContent = `${b.dataset.countLabel} ${n}`; });
+    EditPanel.refresh();
+  }
+
+  function commit() { saveLibrary(); render(); }
+  function clear() {
+    selected.clear();
+    $$(".photo.selected", grid).forEach(el => { el.classList.remove("selected"); el.setAttribute("aria-pressed", "false"); });
+    update();
+  }
+
+  function toggle(el) {
+    const id = el.dataset.id;
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    el.classList.toggle("selected", selected.has(id));
+    el.setAttribute("aria-pressed", String(selected.has(id)));
+    update();
+  }
+  grid.addEventListener("click", e => { const el = e.target.closest(".photo"); if (el) toggle(el); });
+  grid.addEventListener("keydown", e => {
+    const el = e.target.closest(".photo");
+    if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(el); }
+  });
+  selectAllBtn?.addEventListener("click", () => {
+    visible.forEach(p => selected.add(p.id));
+    $$(".photo", grid).forEach(el => { el.classList.add("selected"); el.setAttribute("aria-pressed", "true"); });
+    update();
+  });
+  deselectAllBtn?.addEventListener("click", clear);
+
+  function setArchived(photos, value) {
+    const before = photos.map(p => [p, p.archivedAt]);
+    photos.forEach(p => { p.archivedAt = value; });
+    touchCollections(new Set(photos.flatMap(p => p.colls)));
+    selected.clear();
+    commit();
+    return () => { before.forEach(([p, old]) => { p.archivedAt = old; }); commit(); };
+  }
+
+  function archive(photos) {
+    const n = photos.length;
+    const undo = setArchived(photos, todayISO());
+    const t = toast(`${plural(n)} archived. <a href="archived.html">View Archived Photos</a> · <button class="link-btn" data-undo>Undo</button>`, 8000);
+    $("[data-undo]", t).addEventListener("click", () => {
+      undo();
+      toast(`Archive undone. ${n === 1 ? "The photo is" : `${plural(n)} are`} back in your library.`);
+    }, { once: true });
+  }
+
+  bar.addEventListener("click", e => {
+    const action = e.target.closest("[data-action]")?.dataset.action;
+    if (!action) return;
+    const photos = selectedPhotos();
+    const n = photos.length;
+    if (!n) return;
+
+    if (action === "edit") {
+      EditPanel.open({
+        selected: selectedPhotos, context,
+        onChange: commit,
+        onSave: msg => { selected.clear(); commit(); toast(msg); },
+      });
+    }
+    if (action === "collection") {
+      openCollectionDialog({ photos, context, onDone: msg => { selected.clear(); commit(); toast(msg); } });
+    }
+    if (action === "archive") archive(photos);
+    if (action === "restore") {
+      const undo = setArchived(photos, null);
+      const link = context ? `<a href="${collectionURL(context)}">View ${escapeHTML(context)}</a>` : `<a href="photos.html">View All Photos</a>`;
+      const t = toast(`${plural(n)} restored to your library. ${link} · <button class="link-btn" data-undo>Undo</button>`, 8000);
+      $("[data-undo]", t).addEventListener("click", () => { undo(); toast("Restore undone."); }, { once: true });
+    }
+    if (action === "delete") {
+      openDeleteDialog({
+        n,
+        onDelete: () => {
+          const ids = new Set(photos.map(p => p.id));
+          lib.photos = lib.photos.filter(p => !ids.has(p.id));
+          selected.clear();
+          commit();
+          toast(`${plural(n)} permanently deleted.`);
+        },
+        onArchive: kind === "archived" ? null : () => archive(photos),
+      });
+    }
+  });
+
+  render();
+}
+
+/* ---------- Collection cards: Collections and Archived Photos ---------- */
+function activeGroups() {
+  const active = activePhotos();
+  return lib.collections.map(c => {
+    const photos = active.filter(p => p.colls.includes(c.name));
+    const hasArchived = lib.photos.some(p => p.archivedAt && p.colls.includes(c.name));
+    return { ...c, photos, hidden: !photos.length && hasArchived };   // fully archived collections live under Archived
+  }).filter(g => !g.hidden);
+}
+
+function archivedGroups() {
+  const archived = lib.photos.filter(p => p.archivedAt);
+  const groups = collectionNames().concat(UNSORTED).map(name => {
+    const photos = archived.filter(p => inGroup(p, name));
+    const c = lib.collections.find(x => x.name === name);
+    return { name, hue: c ? c.hue : 0, photos, archivedAt: photos.map(p => p.archivedAt).sort().pop() };
+  });
+  return groups.filter(g => g.photos.length).sort((a, b) => b.archivedAt.localeCompare(a.archivedAt));
+}
+
+function setupCollectionsList(section) {
+  const archived = section.dataset.list === "archived";
+  const root = section.closest("main");
+  const sortSel = $("[data-sort]", root);
+  const countEl = $("[data-view-count]", root);
+
+  function render() {
+    const groups = archived ? archivedGroups() : activeGroups();
+    const sort = sortSel.value;
+    const latest = g => g.photos.map(p => p.date).sort().pop() || "";
+    groups.sort(sort === "name" ? (a, b) => a.name.localeCompare(b.name)
+      : sort === "shoot" ? (a, b) => latest(b).localeCompare(latest(a))
+      : archived ? (a, b) => b.archivedAt.localeCompare(a.archivedAt)
+      : (a, b) => b.updated.localeCompare(a.updated));
+
+    section.innerHTML = groups.map(g => {
+      const cover = g.photos.find(p => p.src) || { hue: g.hue };
+      const meta = archived
+        ? `${plural(g.photos.length)} · Archived ${fmtDate(g.archivedAt)}`
+        : [plural(g.photos.length), fmtRange(g.photos.map(p => p.date))].filter(Boolean).join(" · ");
+      return `
+        <a class="collection" href="${collectionURL(g.name, archived)}">
+          <div ${thumbAttrs(cover)}></div>
+          <div class="title">${escapeHTML(g.name)}</div>
+          <div class="meta">${meta}</div>
+        </a>`;
+    }).join("") || `<div class="empty">${archived ? "No archived photos. Photos you archive will show up here." : "No collections yet."}</div>`;
+    if (countEl) countEl.textContent = plural(groups.length, "collection");
+  }
+  sortSel.addEventListener("change", render);
+  render();
+}
+
+/* ---------- Upload page ---------- */
+const UPLOAD_TYPES = ["jpg", "jpeg", "png", "tif", "tiff", "cr3", "nef", "arw"];
+const DECODABLE = ["jpg", "jpeg", "png", "tif", "tiff"];
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+const fmtSize = b => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+function loadImage(url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
+function setupUpload(form) {
+  const files = [];              // { id, file, name, ext, size, url, thumb, hue, ready, details }
+  const emptyDetails = () => ({ coll: "", newColl: "", cats: [], date: "", media: "" });
+  let shared = emptyDetails();
+  let applyAll = true;
+  let activeId = null;
+  let nextId = 1;
+
+  const el = id => $(`#${id}`, form);
+  const dropzone = el("dropzone"), fileInput = el("up-files"), grid = el("upload-grid");
+  const fileErrors = el("file-errors"), formErrors = el("up-errors");
+  const coll = el("up-coll"), newWrap = el("up-new-wrap"), newInput = el("up-new"), target = el("up-target");
+  const catsBox = el("up-cats"), dateInput = el("up-date"), applyBox = el("up-apply-all");
+  const submit = el("up-submit");
+
+  const active = () => files.find(f => f.id === activeId) || null;
+  const current = () => (applyAll ? shared : active()?.details || shared);
+  const cloneDetails = d => ({ ...d, cats: [...d.cats] });
+
+  coll.innerHTML = `<option value="">Choose a collection…</option>
+    ${collectionNames().map(c => `<option>${escapeHTML(c)}</option>`).join("")}
+    <option value="__new">+ New collection…</option>`;
+
+  function renderCats(checked) {
+    catsBox.innerHTML = lib.categories.map(c =>
+      `<label><input type="checkbox" value="${escapeHTML(c)}" ${checked.includes(c) ? "checked" : ""}> ${escapeHTML(c)}</label>`).join("");
+  }
+
+  function writeFields(d) {
+    coll.value = d.coll;
+    newInput.value = d.newColl;
+    renderCats(d.cats);
+    dateInput.value = d.date;
+    $$("input[name=up-media]", form).forEach(r => { r.checked = r.value === d.media; });
+    showTarget();
+  }
+  function readFields() {
+    return {
+      coll: coll.value,
+      newColl: newInput.value,
+      cats: $$("input:checked", catsBox).map(b => b.value),
+      date: dateInput.value,
+      media: $("input[name=up-media]:checked", form)?.value || "",
+    };
+  }
+  function showTarget() {
+    const name = coll.value === "__new" ? newInput.value.trim() : coll.value;
+    newWrap.classList.toggle("hidden", coll.value !== "__new");
+    target.textContent = name ? `Uploading to: ${name}` : "";
+  }
+
+  function missingFields(d) {
+    const missing = [];
+    if (!d.coll || (d.coll === "__new" && !d.newColl.trim())) missing.push(["Collection", "f-coll"]);
+    if (!d.cats.length) missing.push(["Category", "f-cat"]);
+    if (!d.date) missing.push(["Photo Capture Date", "f-date"]);
+    if (!d.media) missing.push(["Media Type", "f-media"]);
+    return missing;
+  }
+  function markInvalid(d) {
+    const missing = missingFields(d).map(([, id]) => id);
+    ["f-coll", "f-cat", "f-date", "f-media"].forEach(id => el(id).classList.toggle("invalid", missing.includes(id)));
+  }
+  function clearInvalid() {
+    ["f-coll", "f-cat", "f-date", "f-media"].forEach(id => el(id).classList.remove("invalid"));
+    formErrors.classList.add("hidden");
+  }
+
+  // Detail fields write straight into the current details (shared or the active photo's).
+  $("aside", form).addEventListener("input", e => {
+    if (e.target === applyBox) return;
+    Object.assign(current(), readFields());
+    showTarget();
+    e.target.closest(".field.invalid")?.classList.remove("invalid");
+  });
+  $("aside", form).addEventListener("change", e => {
+    if (e.target === applyBox) return;
+    Object.assign(current(), readFields());
+    e.target.closest(".field.invalid")?.classList.remove("invalid");
+  });
+  coll.addEventListener("change", () => { if (coll.value === "__new") newInput.focus(); });
+
+  function render() {
+    const n = files.length, ready = files.filter(f => f.ready).length;
+    el("upload-selected-count").textContent = `Selected Photos (${n})`;
+    el("upload-ready-count").textContent = n
+      ? `${ready} / ${n} ready · ${applyAll ? "click a photo to enlarge it" : "click a photo to edit its details"}, ✕ to remove`
+      : "";
+    el("upload-progress").style.width = n ? `${(ready / n) * 100}%` : "0%";
+    el("upload-empty").classList.toggle("hidden", n > 0);
+    grid.classList.toggle("editing", !applyAll);
+    grid.innerHTML = files.map(f => `
+      <div class="photo ${!applyAll && f.id === activeId ? "selected" : ""} ${f.ready ? "" : "loading"}" data-id="${f.id}" tabindex="0" role="button"
+           aria-label="${applyAll ? "Preview" : "Edit details for"} ${escapeHTML(f.name)}">
+        <div ${thumbAttrs({ src: f.thumb, hue: f.hue })}>
+          ${f.thumb ? "" : `<span class="badge ext">${escapeHTML(f.ext.toUpperCase())}</span>`}
+          <button class="remove-photo" type="button" data-remove-photo aria-label="Remove ${escapeHTML(f.name)}">×</button>
+        </div>
+        <div class="name" title="${escapeHTML(f.name)}">${escapeHTML(f.name)}</div>
+      </div>`).join("");
+
+    const a = active();
+    el("up-scope").textContent = applyAll
+      ? `Applying to ${n === 1 ? "1 photo" : `all ${n} photos`}`
+      : a ? `Applying to 1 photo: ${a.name}` : "Select a photo to edit its details";
+    // Preview in the details panel: the photo being edited, or a stack when applying to all.
+    const shown = applyAll ? files.find(f => f.id === shownId) || files[0] : a;
+    el("up-preview-wrap").classList.toggle("hidden", !shown);
+    if (shown) {
+      el("up-preview").outerHTML = `<button type="button" id="up-preview" ${thumbAttrs({ src: shown.thumb, hue: shown.hue },
+        `preview ${applyAll && n > 1 ? "stack" : ""}`)} data-id="${shown.id}" aria-label="Enlarge ${escapeHTML(shown.name)}">
+        ${shown.thumb ? "" : `<span class="badge ext">${escapeHTML(shown.ext.toUpperCase())}</span>`}</button>`;
+      el("up-preview-name").textContent = applyAll && n > 1 ? `${shown.name} and ${plural(n - 1, "other")}` : shown.name;
+    }
+    submit.textContent = `Upload ${plural(n)}`;
+    submit.disabled = n === 0 || ready < n;
+  }
+
+  /* Adding files */
+  async function makeThumb(f) {
+    if (DECODABLE.includes(f.ext)) {
+      const url = URL.createObjectURL(f.file);
+      try {
+        const img = await loadImage(url);
+        const scale = Math.min(1, 360 / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        f.url = url;
+        f.thumb = canvas.toDataURL("image/jpeg", 0.75);
+      } catch {
+        URL.revokeObjectURL(url);
+        if (!f.ext.startsWith("tif")) return false;    // a JPG/PNG that won't open is broken; TIFF just can't preview here
+      }
+    }
+    f.ready = true;
+    return true;
+  }
+
+  let queue = Promise.resolve();
+  function addFiles(list) {
+    const rejected = [];
+    const added = [];
+    [...list].forEach(file => {
+      const ext = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
+      if (!UPLOAD_TYPES.includes(ext)) rejected.push(`<strong>${escapeHTML(file.name)}</strong>: ${ext ? `.${escapeHTML(ext)} files aren't supported` : "not a supported file type"}`);
+      else if (file.size > MAX_UPLOAD_BYTES) rejected.push(`<strong>${escapeHTML(file.name)}</strong>: ${fmtSize(file.size)} is over the 200 MB limit`);
+      else if (files.some(f => f.file.name === file.name && f.size === file.size)) rejected.push(`<strong>${escapeHTML(file.name)}</strong>: already added`);
+      else {
+        const f = {
+          id: `f${nextId++}`, file, ext, size: file.size, url: null, thumb: null, ready: false,
+          name: file.name.replace(/\.[^.]+$/, ""), hue: hueFor(file.name),
+          details: cloneDetails(applyAll ? shared : active()?.details || shared),
+        };
+        files.push(f);
+        added.push(f);
+      }
+    });
+    showFileErrors(rejected);
+    if (!applyAll && !activeId && added.length) { activeId = added[0].id; writeFields(active().details); }
+    if (added.length) clearInvalid();
+    render();
+    added.forEach(f => {
+      queue = queue.then(async () => {
+        if (!files.includes(f)) return;
+        const ok = await makeThumb(f);
+        if (!ok) {
+          removeFile(f.id, { silent: true });
+          showFileErrors([`<strong>${escapeHTML(f.file.name)}</strong>: the file couldn't be read as an image`], true);
+        }
+        render();
+      });
+    });
+  }
+
+  let errorList = [];
+  function showFileErrors(list, append = false) {
+    errorList = append ? errorList.concat(list) : list;
+    fileErrors.classList.toggle("hidden", !errorList.length);
+    if (!errorList.length) return;
+    fileErrors.innerHTML = `
+      <button type="button" class="icon-btn alert-close" data-dismiss-errors aria-label="Dismiss">✕</button>
+      ${errorList.length === 1 ? "This file wasn't added" : `${errorList.length} files weren't added`}:
+      <ul>${errorList.map(e => `<li>${e}</li>`).join("")}</ul>
+      Supported types: JPG, PNG, TIFF and RAW (CR3, NEF, ARW), up to 200 MB each.`;
+  }
+  fileErrors.addEventListener("click", e => { if (e.target.closest("[data-dismiss-errors]")) showFileErrors([]); });
+
+  function removeFile(id, { silent = false } = {}) {
+    const i = files.findIndex(f => f.id === id);
+    if (i < 0) return;
+    const [f] = files.splice(i, 1);
+    if (f.url) URL.revokeObjectURL(f.url);
+    if (activeId === id) {
+      activeId = files[Math.min(i, files.length - 1)]?.id || null;
+      if (!applyAll) writeFields(active()?.details || shared);
+    }
+    render();
+    if (!silent) toast(`${escapeHTML(f.file.name)} removed from this upload.`);
+  }
+
+  el("up-browse").addEventListener("click", e => { e.stopPropagation(); fileInput.click(); });
+  dropzone.addEventListener("click", () => fileInput.click());
+  dropzone.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } });
+  fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInput.value = ""; });
+  ["dragenter", "dragover"].forEach(type => dropzone.addEventListener(type, e => { e.preventDefault(); dropzone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach(type => dropzone.addEventListener(type, e => {
+    if (type === "dragleave" && dropzone.contains(e.relatedTarget)) return;
+    dropzone.classList.remove("dragover");
+  }));
+  dropzone.addEventListener("drop", e => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+  // Dropping a file anywhere else on the page should not open it in the browser.
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", e => { if (!dropzone.contains(e.target)) { e.preventDefault(); toast("Drop photos on the upload box to add them."); } });
+
+  /* Enlarged view: just the picture, with a button to minimize it again */
+  function openPreview(id) {
+    const f = files.find(x => x.id === id);
+    if (!f) return;
+    const d = makeDialog(`
+      ${f.url ? `<img src="${f.url}" alt="${escapeHTML(f.name)}">`
+        : `<div class="zoom-none" style="--h:${f.hue}">No preview for .${escapeHTML(f.ext)} files</div>`}
+      <button type="button" class="zoom-min" data-cancel aria-label="Minimize preview" title="Minimize preview">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>
+        </svg>
+      </button>`, "zoom");
+    $(".zoom-min", d).focus();
+  }
+
+  let shownId = null;
+  function onTile(tile) {
+    if (applyAll) { shownId = tile.dataset.id; render(); openPreview(tile.dataset.id); return; }
+    activeId = tile.dataset.id;
+    clearInvalid();
+    writeFields(active().details);
+    render();
+  }
+  grid.addEventListener("click", e => {
+    const removeButton = e.target.closest("[data-remove-photo]");
+    if (removeButton) { e.stopPropagation(); removeFile(removeButton.closest(".photo").dataset.id); return; }
+    const tile = e.target.closest(".photo");
+    if (tile) onTile(tile);
+  });
+  grid.addEventListener("keydown", e => {
+    const tile = e.target.closest(".photo");
+    if (!tile || e.target.closest("[data-remove-photo]")) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTile(tile); }
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeFile(tile.dataset.id); }
+  });
+  el("up-preview-wrap").addEventListener("click", e => {
+    const btn = e.target.closest("#up-preview");
+    if (btn) openPreview(btn.dataset.id);
+  });
+
+  /* Apply to all / one photo at a time */
+  const sameDetails = (a, b) => a.coll === b.coll && a.newColl === b.newColl && a.date === b.date &&
+    a.media === b.media && [...a.cats].sort().join() === [...b.cats].sort().join();
+  applyBox.addEventListener("change", () => {
+    clearInvalid();
+    if (!applyBox.checked) {
+      files.forEach(f => { f.details = cloneDetails(shared); });
+      applyAll = false;
+      activeId = files[0]?.id || null;
+      writeFields(active()?.details || shared);
+      render();
+      return;
+    }
+    const chosen = cloneDetails(active()?.details || shared);
+    const differ = files.some(f => !sameDetails(f.details, chosen));
+    const turnOn = () => {
+      applyAll = true;
+      shared = chosen;
+      writeFields(shared);
+      render();
+    };
+    if (!differ) { turnOn(); return; }
+    applyBox.checked = false;
+    const d = makeDialog(`
+      <div class="d-body">
+        <h2>Apply the same details to all ${files.length} photos?</h2>
+        <p>The details shown for ${escapeHTML(active()?.name || "this photo")} will replace the details you set on the other photos.</p>
+      </div>
+      <div class="d-actions">
+        <button class="btn" data-cancel>Keep separate details</button>
+        <button class="btn btn-primary" data-yes>Apply to all</button>
       </div>`);
+    $("[data-yes]", d).addEventListener("click", () => { applyBox.checked = true; d.close(); turnOn(); });
+  });
+
+  /* Add category */
+  el("up-add-category").addEventListener("click", () => {
+    const who = applyAll ? `these ${plural(files.length)}` : (active()?.name || "this photo");
+    const d = makeDialog(`
+      <form method="dialog" novalidate>
+        <div class="d-body">
+          <h2>Add a new category</h2>
+          <p>The new category is added to your category list and applied to ${escapeHTML(who)}.</p>
+          <div class="field">
+            <label for="cat-name">Category name</label>
+            <input id="cat-name" type="text" placeholder="e.g. Night Festival" maxlength="40">
+            <div class="hint hidden" id="cat-warn" style="color:var(--danger)"></div>
+          </div>
+        </div>
+        <div class="d-actions">
+          <button class="btn" type="button" data-cancel>Cancel</button>
+          <button class="btn btn-primary" type="submit">Create</button>
+        </div>
+      </form>`);
     const input = $("#cat-name", d), warn = $("#cat-warn", d);
-    const existing = () => $$("#up-cats label", form).map(l => l.textContent.trim());
+    const exact = v => lib.categories.find(c => c.toLowerCase() === v.toLowerCase());
     input.addEventListener("input", () => {
       const v = input.value.trim().toLowerCase();
-      const match = existing().find(c => v && (c.toLowerCase() === v || c.toLowerCase().startsWith(v) || v.startsWith(c.toLowerCase())));
-      warn.textContent = match ? `Similar category already exists: “${match}”.` : "";
+      const match = lib.categories.find(c => v && (c.toLowerCase() === v || c.toLowerCase().startsWith(v) || v.startsWith(c.toLowerCase())));
+      warn.textContent = !match ? "" : exact(v) ? `“${match}” already exists. Creating it will just tick it.` : `Similar category already exists: “${match}”.`;
       warn.classList.toggle("hidden", !match);
     });
-    $("[data-create]", d).addEventListener("click", () => {
-      const name = input.value.trim();
-      if (!name) { input.focus(); return; }
-      $("#up-cats", form).insertAdjacentHTML("beforeend", `<label><input type="checkbox" checked> ${name}</label>`);
+    $("form", d).addEventListener("submit", e => {
+      e.preventDefault();
+      const typed = input.value.trim();
+      if (!typed) { input.focus(); return; }
+      const name = exact(typed) || typed;
+      if (!exact(typed)) { lib.categories.push(name); saveLibrary(); }
+      const details = current();
+      if (!details.cats.includes(name)) details.cats.push(name);
+      renderCats(details.cats);
+      el("f-cat").classList.remove("invalid");
       d.close();
-      toast(`Category “${name}” created and applied to ${total} photos.`);
+      toast(`Category “${escapeHTML(name)}” applied to ${escapeHTML(who)}.`);
     });
   });
 
-  // Cancel confirmation (Part I)
-  $("[data-cancel-upload]", form).addEventListener("click", () => {
+  /* Cancel */
+  el("up-cancel").addEventListener("click", () => {
+    if (!files.length) { location.href = "photos.html"; return; }
     const d = makeDialog(`
       <div class="d-body">
         <h2>Cancel this upload?</h2>
-        <p>None of your work will be saved. The ${total} selected photos and the details you entered will be discarded.</p>
+        <p>None of your work will be saved. The ${plural(files.length)} you selected and the details you entered will be discarded.</p>
       </div>
       <div class="d-actions">
         <button class="btn" data-cancel>No, keep working</button>
@@ -399,38 +1112,96 @@ function setupUpload(form) {
     $("[data-yes]", d).addEventListener("click", () => { location.href = "photos.html"; });
   });
 
-  // Validation: name every empty field and block the upload until filled
+  /* Upload */
   form.addEventListener("submit", e => {
     e.preventDefault();
-    const checks = [
-      ["Collection", $("#f-coll", form), coll.value && (coll.value !== "__new" || $("#up-new", form).value.trim())],
-      ["Category", $("#f-cat", form), $$("#up-cats input:checked", form).length > 0],
-      ["Photo Capture Date", $("#f-date", form), $("#up-date", form).value],
-      ["Media Type", $("#f-media", form), $("input[name=up-media]:checked", form)],
-    ];
-    checks.forEach(([, field, ok]) => field.classList.toggle("invalid", !ok));
-    const missing = checks.filter(([, , ok]) => !ok).map(([label]) => label);
-    const box = $("#up-errors", form);
-    if (missing.length) {
-      box.innerHTML = `Please fill in: <strong>${missing.join(", ")}</strong>. Nothing has been uploaded yet.`;
-      box.classList.remove("hidden");
-      box.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
+    const fail = html => {
+      formErrors.innerHTML = html;
+      formErrors.classList.remove("hidden");
+      formErrors.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    if (!files.length) { fail("Add at least one photo before uploading."); return; }
+    if (files.some(f => !f.ready)) { fail("Some photos are still being prepared. Try again in a moment."); return; }
+
+    if (applyAll) {
+      const missing = missingFields(shared);
+      markInvalid(shared);
+      if (missing.length) { fail(`Please fill in: <strong>${missing.map(m => m[0]).join(", ")}</strong>. Nothing has been uploaded yet.`); return; }
+    } else {
+      const incomplete = files.filter(f => missingFields(f.details).length);
+      if (incomplete.length) {
+        activeId = incomplete[0].id;
+        writeFields(active().details);
+        render();
+        markInvalid(active().details);
+        const names = incomplete.slice(0, 5).map(f => escapeHTML(f.name)).join(", ") + (incomplete.length > 5 ? `, and ${incomplete.length - 5} more` : "");
+        fail(`${incomplete.length === 1 ? "1 photo is" : `${incomplete.length} photos are`} missing details: <strong>${names}</strong>. Showing ${escapeHTML(incomplete[0].name)}: fill in <strong>${missingFields(incomplete[0].details).map(m => m[0]).join(", ")}</strong>. Nothing has been uploaded yet.`);
+        return;
+      }
     }
-    location.href = `collection.html?uploaded=${total}`;
+
+    const stamp = Date.now();
+    const targets = new Set();
+    const newPhotos = files.map((f, i) => {
+      const d = applyAll ? shared : f.details;
+      const collName = ensureCollection(d.coll === "__new" ? d.newColl.trim() : d.coll);
+      targets.add(collName);
+      return {
+        id: `up_${stamp}_${i}`, name: f.name, colls: [collName], cats: [...d.cats], date: d.date,
+        media: d.media, hue: f.hue, src: f.thumb, added: stamp + i, archivedAt: null,
+      };
+    });
+    lib.photos.push(...newPhotos);
+    touchCollections(targets);
+    let note = "";
+    if (!saveLibrary({ quiet: true })) {
+      newPhotos.forEach(p => { p.src = null; });       // browser storage is full: keep the photos without thumbnails
+      note = "thumbs";
+      if (!saveLibrary({ quiet: true })) {
+        const ids = new Set(newPhotos.map(p => p.id));
+        lib.photos = lib.photos.filter(p => !ids.has(p.id));
+        fail("Your browser's storage is full, so these photos can't be saved. Remove some photos and try again.");
+        return;
+      }
+    }
+    const n = newPhotos.length;
+    const qs = new URLSearchParams({ uploaded: n });
+    if (note) qs.set("note", note);
+    if (targets.size === 1) { qs.set("c", [...targets][0]); location.href = `collection.html?${qs}`; }
+    else { qs.set("to", targets.size); location.href = `photos.html?${qs}`; }
   });
+
+  writeFields(shared);
+  render();
 }
 
-/* ---------- Init ---------- */
-$$(".grid[data-prefix]").forEach(grid => {
-  renderGrid(grid);
-  if (grid.dataset.selectable !== "false") setupSelection(grid);
+/* ---------- Keep pages in sync with the saved library ---------- */
+// The browser's Back/Forward buttons can show a page straight from memory without
+// re-running this script, so its counts would be stale. Reload it instead.
+// Also reload list pages when the library changes in another tab.
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+window.addEventListener("storage", e => {
+  if (e.key === LIBRARY_KEY && !$("form[data-upload]") && !$("dialog[open]") && !$(".drawer.open")) location.reload();
 });
+
+/* ---------- Init ---------- */
+$$("main[data-photo-view]").forEach(setupPhotoView);
+$$("[data-list]").forEach(setupCollectionsList);
 const uploadForm = $("form[data-upload]");
 if (uploadForm) setupUpload(uploadForm);
+const photoStat = $("[data-stat=photos]");
+if (photoStat) photoStat.textContent = activePhotos().length.toLocaleString();
 
-const uploaded = new URLSearchParams(location.search).get("uploaded");
-if (uploaded) toast(`${uploaded} of ${uploaded} photos uploaded to Calgary Lantern Festival.`);
+(() => {
+  const params = new URLSearchParams(location.search);
+  const uploaded = params.get("uploaded");
+  if (!uploaded) return;
+  const where = params.get("c") ? escapeHTML(params.get("c")) : `${params.get("to")} collections`;
+  const note = params.get("note") === "thumbs" ? " Browser storage is full, so thumbnails weren't kept." : "";
+  toast(`${uploaded} of ${plural(Number(uploaded))} uploaded to ${where}.${note}`, 6000);
+  params.delete("uploaded"); params.delete("note"); params.delete("to");
+  history.replaceState(null, "", `${location.pathname}${params.toString() ? `?${params}` : ""}`);
+})();
 
 /* ---------- Sales (Madison, Task 4) ---------- */
 const PRINTS = [
