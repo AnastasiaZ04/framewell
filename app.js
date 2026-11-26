@@ -142,22 +142,31 @@ function saveLibrary({ quiet = false } = {}) {
 }
 
 if (new URLSearchParams(location.search).has("reset")) {
-  try { localStorage.removeItem(LIBRARY_KEY); localStorage.removeItem("framewell-sales-v1"); } catch { /* storage blocked */ }
+  try { localStorage.removeItem(LIBRARY_KEY); localStorage.removeItem("framewell-sales-v1"); localStorage.removeItem("framewell-sales-v2"); } catch { /* storage blocked */ }
   history.replaceState(null, "", location.pathname);
 }
 const lib = loadLibrary();
 
 const activePhotos = () => lib.photos.filter(p => !p.archivedAt);
 const inGroup = (p, name) => (name === UNSORTED ? p.colls.length === 0 : p.colls.includes(name));
-const collectionNames = () => lib.collections.map(c => c.name);
+// A collection only shows up in lists and dropdowns while it has at least one active photo.
+// Collections whose photos are all archived are hidden (they come back when a photo is restored),
+// and collections with no photos at all are removed (see pruneCollections).
+const collectionNames = () => lib.collections.filter(c => lib.photos.some(p => !p.archivedAt && p.colls.includes(c.name))).map(c => c.name);
+const hasPhotos = (name, excludeIds = new Set()) => lib.photos.some(p => !excludeIds.has(p.id) && p.colls.includes(name));
+function pruneCollections() {
+  const gone = lib.collections.filter(c => !hasPhotos(c.name)).map(c => c.name);
+  lib.collections = lib.collections.filter(c => !gone.includes(c.name));
+  return gone;
+}
 function ensureCollection(name) {
   let c = lib.collections.find(x => x.name.toLowerCase() === name.toLowerCase());
-  if (!c) { c = { name, hue: hueFor(name), updated: todayISO() }; lib.collections.push(c); }
+  if (!c) { c = { name, hue: hueFor(name), updated: new Date().toISOString() }; lib.collections.push(c); }
   return c.name;
 }
 function touchCollections(names) {
-  const day = todayISO();
-  names.forEach(n => { const c = lib.collections.find(x => x.name === n); if (c) c.updated = day; });
+  const now = new Date().toISOString();   // full timestamp so the most recently touched collection sorts first
+  names.forEach(n => { const c = lib.collections.find(x => x.name === n); if (c) c.updated = now; });
 }
 function mediaLabel(photos) {
   const kinds = new Set(photos.map(p => p.media));
@@ -196,12 +205,17 @@ function makeDialog(html, className = "") {
   return d;
 }
 
-function openDeleteDialog({ n, onDelete, onArchive }) {
+function openDeleteDialog({ n, onDelete, onArchive, collections = [] }) {
+  const names = collections.map(c => `“${escapeHTML(c)}”`).join(", ");
+  const collWarning = collections.length
+    ? `<p><strong>${collections.length === 1 ? `The collection ${names} will also be deleted` : `These collections will also be deleted: ${names}`}</strong>, because ${collections.length === 1 ? "it" : "they"} will have no photos left, not even archived ones.</p>`
+    : "";
   const d = makeDialog(`
     <div class="d-body">
       <div class="warn-icon">!</div>
       <h2>Permanently delete ${plural(n)}?</h2>
       <p>Deletion cannot be undone.${onArchive ? ` If you might need ${n === 1 ? "it" : "them"} later, archive instead. Archived photos are hidden from your library but can be restored.` : ""}</p>
+      ${collWarning}
     </div>
     <div class="d-actions">
       <button class="btn" data-cancel>Cancel</button>
@@ -210,6 +224,19 @@ function openDeleteDialog({ n, onDelete, onArchive }) {
     </div>`);
   $("[data-delete]", d).addEventListener("click", () => { d.close(); onDelete(); });
   $("[data-archive]", d)?.addEventListener("click", () => { d.close(); onArchive(); });
+}
+
+// Collections that would be left with no photos at all (active or archived) if these photos
+// were moved out of them. Those collections get deleted, so the user is warned first.
+function emptiedByMove(photos, context, target) {
+  const ids = new Set(photos.map(p => p.id));
+  const leaving = new Set(photos.flatMap(p => (context ? p.colls.filter(c => c === context) : p.colls)));
+  return [...leaving].filter(name => name !== target && !lib.photos.some(q => !ids.has(q.id) && q.colls.includes(name)));
+}
+function moveWarningHTML(names) {
+  if (!names.length) return "";
+  const list = names.map(c => `“${escapeHTML(c)}”`).join(", ");
+  return `<strong>${names.length === 1 ? `The collection ${list} will be deleted` : `These collections will be deleted: ${list}`}</strong> because ${names.length === 1 ? "it" : "they"} will have no photos left, not even archived ones.`;
 }
 
 // Copy or move photos into another collection. Changes the library, then calls onDone(message).
@@ -241,6 +268,7 @@ function openCollectionDialog({ photos, context, onDone }) {
             <label><input type="radio" name="ac-mode" value="move"> Move: take ${n === 1 ? "it" : "them"} out of ${escapeHTML(from)}</label>
           </div>
         </div>
+        <div class="alert alert-warn hidden" id="ac-warning" role="alert"></div>
       </div>
       <div class="d-actions">
         <button class="btn" type="button" data-cancel>Cancel</button>
@@ -248,11 +276,21 @@ function openCollectionDialog({ photos, context, onDone }) {
       </div>
     </form>`);
   const sel = $("#ac-coll", d), newWrap = $("#ac-new-wrap", d), newInput = $("#ac-new", d);
+  const warning = $("#ac-warning", d);
+  function updateWarning() {
+    const move = $("input[name=ac-mode]:checked", d).value === "move";
+    const target = sel.value === "__new" ? newInput.value.trim() : sel.value;
+    const html = move ? moveWarningHTML(emptiedByMove(photos, context, target)) : "";
+    warning.innerHTML = html;
+    warning.classList.toggle("hidden", !html);
+  }
   sel.addEventListener("change", () => {
     newWrap.classList.toggle("hidden", sel.value !== "__new");
     if (sel.value === "__new") newInput.focus();
+    updateWarning();
   });
-  newInput.addEventListener("input", () => newWrap.classList.remove("invalid"));
+  $$("input[name=ac-mode]", d).forEach(r => r.addEventListener("change", updateWarning));
+  newInput.addEventListener("input", () => { newWrap.classList.remove("invalid"); updateWarning(); });
   $("form", d).addEventListener("submit", e => {
     e.preventDefault();
     const typed = newInput.value.trim();
@@ -268,8 +306,10 @@ function openCollectionDialog({ photos, context, onDone }) {
       if (!p.colls.includes(target)) p.colls.push(target);
     });
     touchCollections(touched);
+    const gone = pruneCollections();
     d.close();
-    onDone(`${plural(n)} ${mode === "copy" ? "copied" : "moved"} to ${escapeHTML(target)}. <a href="${collectionURL(target)}">View collection</a>`);
+    const alsoGone = gone.length ? ` ${gone.length === 1 ? `“${escapeHTML(gone[0])}” was deleted because it is now empty.` : `${gone.length} empty collections were deleted.`}` : "";
+    onDone(`${plural(n)} ${mode === "copy" ? "copied" : "moved"} to ${escapeHTML(target)}.${alsoGone} <a href="${collectionURL(target)}">View collection</a>`);
   });
 }
 
@@ -371,6 +411,7 @@ const EditPanel = (() => {
             <input id="ed-coll-new" type="text" maxlength="80" placeholder="New collection name" value="${escapeHTML(dirty.newColl || "")}">
           </div>
           <div class="hint">Changing this moves the photo${single ? "" : "s"} out of ${escapeHTML(ctx.context || (current ? current : "their current collections"))}. To keep ${single ? "it" : "them"} there too, use “Add to Collection”.</div>
+          ${(html => `<div class="alert alert-warn ${html ? "" : "hidden"}" id="ed-move-warning" role="alert" style="margin-top:8px">${html}</div>`)(editMoveWarning(sel))}
           <div class="error-text">Enter a name for the new collection.</div>
         </div>
         <div class="field">
@@ -415,6 +456,12 @@ const EditPanel = (() => {
       if (t.value === "__new" && e.type === "change") $("#ed-coll-new", drawer).focus();
     }
     if (t.id === "ed-coll-new") { dirty.newColl = t.value; $("#ed-coll-field", drawer).classList.remove("invalid"); }
+    if (t.id === "ed-coll" || t.id === "ed-coll-new") {
+      const html = editMoveWarning(ctx.selected());
+      const box = $("#ed-move-warning", drawer);
+      box.innerHTML = html;
+      box.classList.toggle("hidden", !html);
+    }
     if (t.dataset.cat) { dirty.cats[t.dataset.cat] = t.checked; t.parentElement.querySelector(".mixed")?.remove(); }
     if (t.id === "ed-date" && e.type === "change") {
       if (t.value) dirty.date = t.value; else delete dirty.date;
@@ -434,6 +481,12 @@ const EditPanel = (() => {
         onDone: msg => { c.onChange(); toast(msg); refresh(); },
       });
     }
+  }
+
+  // Warning shown when the chosen "move to" collection would leave the old one empty.
+  function editMoveWarning(sel) {
+    const target = dirty.move === "__new" ? (dirty.newColl || "").trim() : dirty.move;
+    return target ? moveWarningHTML(emptiedByMove(sel, ctx.context, target)) : "";
   }
 
   function save() {
@@ -459,13 +512,15 @@ const EditPanel = (() => {
         if (on) p.cats.push(cat);
       });
       if (dirty.date) p.date = dirty.date;
-      if (dirty.media) p.media = dirty.media;
+      if (dirty.media) { p.media = dirty.media; p.byMedia = true; }   // sold as print/licence by its media from now on
       p.colls.forEach(c => touched.add(c));
     });
     touchCollections(touched);
+    const gone = pruneCollections();
 
     const moved = target ? ` and moved to ${escapeHTML(target)}` : "";
-    const msg = single ? `“${escapeHTML(sel[0].name)}” saved${moved}.` : `Changes saved to ${n} photos${moved}.`;
+    const alsoGone = gone.length ? ` ${gone.length === 1 ? `“${escapeHTML(gone[0])}” was deleted because it is now empty.` : `${gone.length} empty collections were deleted.`}` : "";
+    const msg = (single ? `“${escapeHTML(sel[0].name)}” saved${moved}.` : `Changes saved to ${n} photos${moved}.`) + alsoGone;
     const onSave = ctx.onSave;
     close();
     onSave(msg);
@@ -581,7 +636,7 @@ function setupPhotoView(root) {
           : kind === "archived"
             ? `Nothing left here. Every photo has been restored or deleted. <a class="link-btn" href="archived.html">Back to Archived Photos</a>`
             : kind === "collection"
-              ? `No photos in this collection yet. <a class="link-btn" href="upload.html">Upload photos</a>`
+              ? `This collection is empty. Every photo has been archived, moved or deleted. <a class="link-btn" href="collections.html">Back to Collections</a>`
               : `No photos yet. <a class="link-btn" href="upload.html">Upload photos</a>`}
       </div>`;
     $("[data-clear]", grid)?.addEventListener("click", clearFilters);
@@ -679,14 +734,20 @@ function setupPhotoView(root) {
       $("[data-undo]", t).addEventListener("click", () => { undo(); toast("Restore undone."); }, { once: true });
     }
     if (action === "delete") {
+      // Collections that would be left with no photos at all (active or archived) get deleted too.
+      const ids = new Set(photos.map(p => p.id));
+      const emptied = [...new Set(photos.flatMap(p => p.colls))].filter(name => !hasPhotos(name, ids));
       openDeleteDialog({
         n,
+        collections: emptied,
         onDelete: () => {
-          const ids = new Set(photos.map(p => p.id));
           lib.photos = lib.photos.filter(p => !ids.has(p.id));
+          const gone = pruneCollections();
+          touchCollections(new Set(photos.flatMap(p => p.colls)));   // collections that lost photos count as updated
           selected.clear();
           commit();
-          toast(`${plural(n)} permanently deleted.`);
+          const alsoGone = gone.length ? ` ${gone.length === 1 ? `The collection “${escapeHTML(gone[0])}” was also deleted.` : `${gone.length} empty collections were also deleted.`}` : "";
+          toast(`${plural(n)} permanently deleted.${alsoGone}`);
         },
         onArchive: kind === "archived" ? null : () => archive(photos),
       });
@@ -701,14 +762,13 @@ function activeGroups() {
   const active = activePhotos();
   return lib.collections.map(c => {
     const photos = active.filter(p => p.colls.includes(c.name));
-    const hasArchived = lib.photos.some(p => p.archivedAt && p.colls.includes(c.name));
-    return { ...c, photos, hidden: !photos.length && hasArchived };   // fully archived collections live under Archived
+    return { ...c, photos, hidden: !photos.length };   // fully archived collections live under Archived
   }).filter(g => !g.hidden);
 }
 
 function archivedGroups() {
   const archived = lib.photos.filter(p => p.archivedAt);
-  const groups = collectionNames().concat(UNSORTED).map(name => {
+  const groups = lib.collections.map(c => c.name).concat(UNSORTED).map(name => {
     const photos = archived.filter(p => inGroup(p, name));
     const c = lib.collections.find(x => x.name === name);
     return { name, hue: c ? c.hue : 0, photos, archivedAt: photos.map(p => p.archivedAt).sort().pop() };
@@ -1148,7 +1208,7 @@ function setupUpload(form) {
       targets.add(collName);
       return {
         id: `up_${stamp}_${i}`, name: f.name, colls: [collName], cats: [...d.cats], date: d.date,
-        media: d.media, hue: f.hue, src: f.thumb, added: stamp + i, archivedAt: null,
+        media: d.media, byMedia: true, hue: f.hue, src: f.thumb, added: stamp + i, archivedAt: null,
       };
     });
     lib.photos.push(...newPhotos);
@@ -1203,32 +1263,67 @@ if (photoStat) photoStat.textContent = activePhotos().length.toLocaleString();
   history.replaceState(null, "", `${location.pathname}${params.toString() ? `?${params}` : ""}`);
 })();
 
-/* ---------- Sales (Madison, Task 4) ---------- */
-const PRINTS = [
-  { name: "Antarctica 2009", coll: "Polar Series", media: "Print", price: 150, hue: 195 },
-  { name: "Glacier Blue", coll: "Polar Series", media: "Print", price: 180, hue: 210 },
-  { name: "Lake View 0001", coll: "Lake View", media: "Print", price: 150, hue: 120, sold: true },
-  { name: "Lake View 0002", coll: "Lake View", media: "Print", price: 255, hue: 140, sold: true },
-  { name: "Lake View 0003", coll: "Lake View", media: "Print", price: 287, hue: 100, sold: true },
-  { name: "Lake View 0004", coll: "Lake View", media: "Print", price: 80, hue: 160 },
-  { name: "Prairie Dusk", coll: "Autumn Prairie", media: "Print", price: 220, hue: 30 },
-  { name: "Bow River Morning", coll: "Calgary", media: "Print", price: 120, hue: 180, sold: true },
-  { name: "Stampede Lights", coll: "Calgary", media: "Digital licence", price: 60, hue: 340 },
-  { name: "Old Town Doors", coll: "Downtown Architecture", media: "Print", price: 95, hue: 260 },
-  { name: "Foothills Snow", coll: "Autumn Prairie", media: "Print", price: 140, hue: 220 },
-  { name: "Night Market", coll: "Calgary", media: "Digital licence", price: 75, hue: 300 },
-];
+/* ---------- Sales ---------- */
+const SALES_STORAGE_KEY = "framewell-sales-v2";
 
+// Sample sales. Each one refers to a photo that exists in the library above.
+// Dates are relative to today (monthsAgo 0 = this month), so the Home page always has
+// sales for the current month no matter when the site is opened.
 const SALES = [
-  { photo: "Bow River Morning", buyer: "Priya Shah", payment: "Debit", date: "2026-10-04", amount: 120 },
-  { photo: "Lake View 0003", buyer: "Tom Becker", payment: "Credit card", date: "2026-09-18", amount: 287 },
-  { photo: "Lake View 0002", buyer: "Ana Lopez", payment: "E-transfer", date: "2026-09-02", amount: 255 },
-  { photo: "Lake View 0001", buyer: "Sam Lee", payment: "Cash", date: "2026-08-21", amount: 150 },
+  { photo: "Iceland_012", buyer: "Priya Shah", payment: "Debit", monthsAgo: 0, day: 2 },
+  { photo: "Chen_Martinez_002", buyer: "Tom Becker", payment: "Credit card", monthsAgo: 0, day: 1 },
+  { photo: "Calgary_Lantern_Festival_007", buyer: "Sam Lee", payment: "Cash", monthsAgo: 0, day: 1 },
+  { photo: "Chen_Martinez_005", buyer: "Ana Lopez", payment: "E-transfer", monthsAgo: 1, day: 20 },
+  { photo: "Lake_View_003", buyer: "Dana Okafor", payment: "Debit", monthsAgo: 2, day: 14 },
+  { photo: "Downtown_006", buyer: "Marcus Webb", payment: "Credit card", monthsAgo: 3, day: 18 },
+  { photo: "Downtown_002", buyer: "Lena Fischer", payment: "E-transfer", monthsAgo: 4, day: 22 },
+  { photo: "Spring_Portraits_009", buyer: "Omar Haddad", payment: "Cash", monthsAgo: 5, day: 10 },
+  { photo: "Mountain_Light_007", buyer: "Chloe Martin", payment: "Debit", monthsAgo: 6, day: 27 },
+  { photo: "Spring_Portraits_003", buyer: "Ben Carter", payment: "Credit card", monthsAgo: 7, day: 14 },
+  { photo: "Mountain_Light_004", buyer: "Yuki Tanaka", payment: "E-transfer", monthsAgo: 8, day: 10 },
 ];
 
-const SALES_STORAGE_KEY = "framewell-sales-v1";
+function sampleSaleDate(monthsAgo, day) {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
+  const lastDay = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  let d = Math.min(day, lastDay);
+  if (monthsAgo === 0) d = Math.min(d, now.getDate());      // never in the future
+  return `${first.getFullYear()}-${pad(first.getMonth() + 1)}-${pad(d)}`;
+}
+
+// Everything in the photo library is listed for sale. Price and type come from the photo itself,
+// so the sales pages always match My Photos (names, collections, thumbnails).
+function listingFor(p) {
+  const seed = [...p.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
+  const film = p.media === "film";
+  // Uploaded or edited photos: film is a print, digital is a digital licence.
+  // Sample photos keep a fixed mix of both so the demo shows some variety.
+  const print = p.byMedia ? film : film || Number(p.id.slice(-3)) % 2 === 1;
+  return {
+    id: p.id, name: p.name, hue: p.hue, src: p.src, date: p.date, archived: Boolean(p.archivedAt),
+    colls: p.colls.length ? p.colls : [UNSORTED],
+    media: print ? "Print" : "Digital licence",
+    price: print ? 80 + (seed % 23) * 10 : 40 + (seed % 10) * 5,
+  };
+}
+const PRINTS = lib.photos.map(listingFor);
+SALES.forEach(sale => {
+  const print = PRINTS.find(p => p.name === sale.photo);
+  sale.amount = print ? print.price : 0;
+  const date = sampleSaleDate(sale.monthsAgo, sale.day);
+  sale.date = print && print.date > date ? print.date : date;   // a sale can't predate its photo
+  delete sale.monthsAgo; delete sale.day;
+});
+SALES.sort((a, b) => b.date.localeCompare(a.date));
+
 const money = n => `CAD $${Number(n).toFixed(2)}`;
-const hueOf = name => (PRINTS.find(p => p.name === name) || { hue: 0 }).hue;
+const collLabel = p => p.colls.join(", ");
+const collShort = p => p.colls[0] + (p.colls.length > 1 ? ` +${p.colls.length - 1}` : "");
+const savedSales = () => {
+  try { const rows = JSON.parse(localStorage.getItem(SALES_STORAGE_KEY)); if (Array.isArray(rows)) return rows; } catch { /* use the samples */ }
+  return SALES;
+};
 
 function normalizeAmountInput(input) {
   let value = input.value.trim();
@@ -1415,6 +1510,16 @@ function setupSalesPage(page) {
 
   function render() {
     const q = search.value.trim().toLowerCase();
+    const badRange = Boolean(from.value && to.value && from.value > to.value);
+    $("#sales-range-error", page).classList.toggle("hidden", !badRange);
+    from.setAttribute("aria-invalid", badRange);
+    to.setAttribute("aria-invalid", badRange);
+    from.classList.toggle("invalid", badRange);
+    to.classList.toggle("invalid", badRange);
+    if (badRange) {
+      tbody.innerHTML = `<tr><td colspan="7" class="subtitle">Fix the date range above to see matching sales.</td></tr>`;
+      return;
+    }
     const shown = rows.filter(r =>
       (!q || r.photo.toLowerCase().includes(q) || r.buyer.toLowerCase().includes(q)) &&
       (!pay.value || r.payment === pay.value) &&
@@ -1423,8 +1528,8 @@ function setupSalesPage(page) {
       const photo = PRINTS.find(print => print.name === r.photo);
       return `
       <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
-        <td><div class="photo-cell"><span class="mini-thumb" style="--h:${hueOf(r.photo)}"></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(r.photo)}">${escapeHTML(r.photo)}</button></div></td>
-        <td>${escapeHTML(photo?.coll || "—")}</td><td>${escapeHTML(photo?.media || "—")}</td>
+        <td><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(r.photo)}">${escapeHTML(r.photo)}</button></div></td>
+        <td>${escapeHTML(photo ? collLabel(photo) : "—")}</td><td>${escapeHTML(photo?.media || "—")}</td>
         <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td>${escapeHTML(r.date)}</td>
         <td class="amount">${money(r.amount)}</td>
       </tr>`;
@@ -1447,31 +1552,43 @@ function setupAddSale(page) {
   const q = $("#pick-search", page), coll = $("#pick-coll", page), media = $("#pick-media", page);
   let chosen = null;
 
-  coll.insertAdjacentHTML("beforeend", [...new Set(PRINTS.map(p => p.coll))].map(c => `<option>${c}</option>`).join(""));
+  // Prints that already have a sale recorded show as sold (digital licences can be sold again).
+  const soldNames = new Set(savedSales().map(sale => sale.photo));
+  const listings = PRINTS.filter(p => !p.archived).map(p => ({ ...p, sold: p.media === "Print" && soldNames.has(p.name) }));
+
+  coll.insertAdjacentHTML("beforeend", [...new Set(listings.flatMap(p => p.colls))].map(c => `<option>${c}</option>`).join(""));
+
+  function emptyMessage() {
+    const kind = media.value === "Print" ? "prints" : media.value ? "digital licences" : "photos";
+    const where = coll.value ? ` in “${escapeHTML(coll.value)}”` : "";
+    const match = q.value.trim() ? ` matching “${escapeHTML(q.value.trim())}”` : "";
+    return `No ${kind}${where}${match} available.`;
+  }
 
   function render() {
     const s = q.value.trim().toLowerCase();
-    const list = PRINTS.filter(p =>
-      (!s || p.name.toLowerCase().includes(s)) && (!coll.value || p.coll === coll.value) && (!media.value || p.media === media.value));
+    const list = listings.filter(p =>
+      (!s || p.name.toLowerCase().includes(s)) && (!coll.value || p.colls.includes(coll.value)) && (!media.value || p.media === media.value));
     picker.innerHTML = list.map(p => `
-      <div class="photo ${p.sold ? "sold" : ""} ${chosen === p ? "selected" : ""}" data-name="${p.name}"
+      <div class="photo ${p.sold ? "sold" : ""} ${chosen === p ? "selected" : ""}" data-name="${escapeHTML(p.name)}"
            title="${p.sold ? "Already sold" : "Select this photo"}">
-        <div class="thumb" style="--h:${p.hue}">
+        <div ${thumbAttrs(p)}>
           <span class="check">✓</span>
           <span class="badge">${p.sold ? "SOLD" : p.media === "Print" ? "PRINT" : "DIGITAL"}</span>
         </div>
-        <div class="name">${p.name}</div>
-        <div class="meta">${p.coll} · ${money(p.price)}</div>
-      </div>`).join("") || `<p class="subtitle">No photos match “${q.value}”.</p>`;
+        <div class="name">${escapeHTML(p.name)}</div>
+        <div class="meta">${escapeHTML(collShort(p))} · ${money(p.price)}</div>
+      </div>`).join("") || `<p class="empty">${emptyMessage()} <button class="link-btn" type="button" data-clear-picker>Clear filters</button></p>`;
   }
   picker.addEventListener("click", e => {
+    if (e.target.closest("[data-clear-picker]")) { q.value = coll.value = media.value = ""; render(); return; }
     const el = e.target.closest(".photo");
     if (!el) return;
-    const p = PRINTS.find(x => x.name === el.dataset.name);
+    const p = listings.find(x => x.name === el.dataset.name);
     if (p.sold) { toast(`“${p.name}” is already sold.`); return; }
-    chosen = p;
-    next.disabled = false;
-    $("#chosen-label", page).textContent = `Selected: ${p.name}`;
+    chosen = chosen && chosen.name === p.name ? null : p;     // clicking the selected photo again deselects it
+    next.disabled = !chosen;
+    $("#chosen-label", page).textContent = chosen ? `Selected: ${chosen.name}` : "No photo selected";
     render();
   });
   [q, coll, media].forEach(el => el.addEventListener("input", render));
@@ -1479,9 +1596,12 @@ function setupAddSale(page) {
 
   next.addEventListener("click", () => {
     if (!chosen) return;
-    $("#sum-thumb", page).style.setProperty("--h", chosen.hue);
+    const sumThumb = $("#sum-thumb", page);
+    sumThumb.style.setProperty("--h", chosen.hue);
+    sumThumb.style.backgroundImage = chosen.src ? `url('${chosen.src}')` : "";
+    sumThumb.classList.toggle("has-img", Boolean(chosen.src));
     $("#sum-name", page).textContent = chosen.name;
-    $("#sum-coll", page).textContent = chosen.coll;
+    $("#sum-coll", page).textContent = collLabel(chosen);
     $("#sum-media", page).textContent = chosen.media;
     $("#sum-price", page).textContent = money(chosen.price);
     $("#amount-hint", page).textContent = `Listed price: ${money(chosen.price)}`;
@@ -1532,3 +1652,36 @@ const salesPage = $("[data-sales-page]");
 if (salesPage) setupSalesPage(salesPage);
 const addSalePage = $("[data-add-sale]");
 if (addSalePage) setupAddSale(addSalePage);
+
+/* ---------- Home page: numbers come from the real sales and photo data ---------- */
+const homeStats = $("[data-home-stats]");
+if (homeStats) {
+  const sales = savedSales();
+  const today = todayISO();
+  const month = today.slice(0, 7), year = today.slice(0, 4);
+  const thisMonth = sales.filter(sale => sale.date.startsWith(month));
+  const soldNames = new Set(sales.map(sale => sale.photo));
+  const fmtMoney = n => `CAD $${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  $("[data-stat=listings]").textContent = PRINTS.filter(p => !p.archived && !(p.media === "Print" && soldNames.has(p.name))).length.toLocaleString();
+  $("[data-stat=sales-month]").textContent = thisMonth.length;
+  $("[data-stat=earnings-month]").textContent = fmtMoney(thisMonth.reduce((sum, sale) => sum + Number(sale.amount), 0));
+
+  // Line chart: total sales for each month so far this year.
+  const totals = Array.from({ length: 12 }, (_, i) =>
+    sales.filter(sale => sale.date.startsWith(`${year}-${pad(i + 1)}`)).reduce((sum, sale) => sum + Number(sale.amount), 0));
+  const shownMonths = Number(today.slice(5, 7));
+  const step = [50, 100, 200, 250, 500, 1000, 2000, 5000, 10000].find(n => n * 4 >= Math.max(...totals)) || 20000;
+  const top = step * 4;
+  const x = i => 60 + i * 45, y = v => 210 - (190 * v) / top;
+  const pts = totals.slice(0, shownMonths).map((v, i) => [x(i), y(v)]);
+  $("[data-chart-title]").textContent = `Sales per month (CAD), ${year}`;
+  const chart = $("[data-sales-chart]");
+  chart.setAttribute("aria-label", `Line chart of monthly sales in ${year}`);
+  chart.innerHTML = `
+    <g stroke="#e4e4df">${[1, 2, 3, 4].map(k => `<line x1="40" y1="${y(step * k)}" x2="590" y2="${y(step * k)}"/>`).join("")}
+      <line x1="40" y1="210" x2="590" y2="210" stroke="#b9b9b3"/></g>
+    <g fill="#6b6b66" font-size="11">${[1, 2, 3, 4].map(k => `<text x="4" y="${y(step * k) + 4}">${(step * k).toLocaleString()}</text>`).join("")}</g>
+    <polyline fill="none" stroke="#2f7d4f" stroke-width="3" points="${pts.map(p => p.join(",")).join(" ")}"/>
+    <g fill="#2f7d4f">${pts.map(([cx, cy], i) => `<circle cx="${cx}" cy="${cy}" r="4"><title>${MONTHS[i]}: ${fmtMoney(totals[i])}</title></circle>`).join("")}</g>
+    <g fill="#6b6b66" font-size="11" text-anchor="middle">${"JFMAMJJASOND".split("").map((m, i) => `<text x="${x(i)}" y="228">${m}</text>`).join("")}</g>`;
+}

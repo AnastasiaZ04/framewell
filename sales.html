@@ -10,7 +10,7 @@
 <div class="app">
   <header class="topbar">
     <div class="logo">Frame<span>well</span></div>
-    <div class="user"><div class="avatar">MH</div><span class="who">Madison Hughes</span></div>
+    <div class="user"><div class="avatar">MW</div><span class="who">Maya West</span></div>
   </header>
 
   <nav class="sidebar">
@@ -43,6 +43,8 @@
       <span class="subtitle">From</span><input id="sales-from" type="date" aria-label="From date">
       <span class="subtitle">to</span><input id="sales-to" type="date" aria-label="To date">
     </div>
+
+    <div id="sales-range-error" class="alert alert-error hidden" role="alert">The “From” date must be on or before the “to” date. Change one of the dates to see your sales.</div>
 
     <p class="subtitle sales-edit-hint">Click a sale to edit its details.</p>
     <div class="table-wrap">

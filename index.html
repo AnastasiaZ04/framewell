@@ -24,11 +24,11 @@
   <main class="main">
     <div class="page-head"><h1>Welcome, Maya!</h1></div>
 
-    <section class="stats">
+    <section class="stats" data-home-stats>
       <div class="card stat"><div class="label">Total photos</div><div class="value" data-stat="photos">0</div></div>
-      <div class="card stat"><div class="label">Active listings</div><div class="value">96</div></div>
-      <div class="card stat"><div class="label">Sales this month</div><div class="value">14</div></div>
-      <div class="card stat"><div class="label">Earnings this month</div><div class="value">CAD $2,310</div></div>
+      <div class="card stat"><div class="label">Active listings</div><div class="value" data-stat="listings">0</div></div>
+      <div class="card stat"><div class="label">Sales this month</div><div class="value" data-stat="sales-month">0</div></div>
+      <div class="card stat"><div class="label">Earnings this month</div><div class="value" data-stat="earnings-month">CAD $0</div></div>
     </section>
 
     <section class="home-grid">
@@ -40,8 +40,8 @@
       </div>
 
       <div class="card chart-card">
-        <h2>Sales per month (CAD), 2026</h2>
-        <svg viewBox="0 0 600 240" role="img" aria-label="Line chart of monthly sales in 2026">
+        <h2 data-chart-title>Sales per month (CAD), 2026</h2>
+        <svg data-sales-chart viewBox="0 0 600 240" role="img" aria-label="Line chart of monthly sales in 2026">
           <g stroke="#e4e4df">
             <line x1="40" y1="20" x2="590" y2="20"/><line x1="40" y1="70" x2="590" y2="70"/>
             <line x1="40" y1="120" x2="590" y2="120"/><line x1="40" y1="170" x2="590" y2="170"/>

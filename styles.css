@@ -105,7 +105,8 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 .badge { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 700; letter-spacing: .5px;
   padding: 2px 7px; border-radius: 4px; background: rgba(255,255,255,.92); color: #1f2a33; }
 .badge.film { background: #1f2a33; color: #fff; }
-.check { position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; border-radius: 50%;
+.photo { user-select: none; -webkit-user-select: none; }
+.check { user-select: none; -webkit-user-select: none; position: absolute; top: 8px; left: 8px; width: 24px; height: 24px; border-radius: 50%;
   border: 2px solid #fff; background: rgba(0,0,0,.25); display: grid; place-items: center; color: transparent; font-weight: 900; font-size: 14px; }
 .photo.selected .thumb { border-color: var(--select); }
 .photo.selected .check { background: var(--select); border-color: var(--select); color: #1f2a33; }
@@ -174,6 +175,7 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 
 .alert { padding: 10px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 14px; }
 .alert-error { background: var(--danger-soft); color: var(--danger); border: 1px solid #f1b8b1; }
+.alert-warn { background: #fff6e0; color: #7a5200; border: 1px solid #f0d78c; }
 .alert-ok { background: var(--accent-soft); color: var(--accent); border: 1px solid #b7dcc4; }
 
 /* ---------- Upload page ---------- */
@@ -281,6 +283,8 @@ tr.new td { background: var(--accent-soft); }
 .sale-summary { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }
 .sale-summary .big-thumb { width: 160px; aspect-ratio: 4/3; border-radius: var(--radius); flex: none;
   background: linear-gradient(160deg, hsl(var(--h) 45% 72%), hsl(calc(var(--h) + 40) 40% 45%)); }
+.mini-thumb.has-img, .sale-summary .big-thumb.has-img { background-size: cover; background-position: center; }
+.filters-row input.invalid { border-color: var(--danger); }
 .sale-summary dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
 .sale-summary dt { color: var(--muted); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
