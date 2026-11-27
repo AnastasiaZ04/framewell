@@ -1308,8 +1308,14 @@ function listingFor(p) {
   };
 }
 const PRINTS = lib.photos.map(listingFor);
+// A sale points at its photo by id, so it keeps working if the sale is edited or the photo is renamed.
+// Older saved sales only have the photo's name, so fall back to matching by name.
+const saleListing = sale => PRINTS.find(p => p.id === sale.photoId) || PRINTS.find(p => p.name === sale.photo);
+const soldIds = sales => new Set(sales.map(sale => saleListing(sale)?.id).filter(Boolean));
 SALES.forEach(sale => {
   const print = PRINTS.find(p => p.name === sale.photo);
+  sale.photoId = print ? print.id : undefined;
+  sale.media = print ? print.media : undefined;       // remembered so it still shows if the photo is deleted
   sale.amount = print ? print.price : 0;
   const date = sampleSaleDate(sale.monthsAgo, sale.day);
   sale.date = print && print.date > date ? print.date : date;   // a sale can't predate its photo
@@ -1382,7 +1388,7 @@ function setupSalesPage(page) {
 
   let newIndex = -1;
   if (params.get("photo")) {
-    rows.unshift({ photo: params.get("photo"), buyer: params.get("buyer"), payment: params.get("payment"),
+    rows.unshift({ photoId: params.get("photoId") || undefined, photo: params.get("photo"), media: params.get("media") || undefined, buyer: params.get("buyer"), payment: params.get("payment"),
                    date: params.get("date"), amount: Number(params.get("amount")) });
     newIndex = 0;
     const saved = persistSales(rows);
@@ -1405,6 +1411,7 @@ function setupSalesPage(page) {
   function openSaleEditor(index) {
     const sale = rows[index];
     if (!sale) return;
+    const current = saleListing(sale);
 
     let dialog = $("#sale-editor");
     if (!dialog) {
@@ -1420,7 +1427,8 @@ function setupSalesPage(page) {
           <p>Update the sale details, then save your changes.</p>
           <div class="field">
             <label for="edit-sale-photo">Photo</label>
-            <input id="edit-sale-photo" name="photo" type="text" required maxlength="120" value="${escapeHTML(sale.photo)}">
+            <input id="edit-sale-photo" type="text" readonly value="${escapeHTML(current ? current.name : sale.photo)}">
+            <div class="hint">The photo can't be changed. To sell a different photo, delete this sale and add a new one.</div>
           </div>
           <div class="field">
             <label for="edit-sale-buyer">Buyer</label>
@@ -1458,7 +1466,7 @@ function setupSalesPage(page) {
         <div class="d-body">
           <div class="warn-icon">!</div>
           <h2>Delete this sale?</h2>
-          <p>The sale for “${escapeHTML(sale.photo)}” will be permanently deleted. This cannot be undone.</p>
+          <p>The sale for “${escapeHTML(current ? current.name : sale.photo)}” will be permanently deleted. This cannot be undone.</p>
         </div>
         <div class="d-actions">
           <button class="btn" data-cancel>Cancel</button>
@@ -1484,7 +1492,9 @@ function setupSalesPage(page) {
 
       const formData = new FormData(form);
       const updatedSale = {
-        photo: formData.get("photo").trim(),
+        photoId: current ? current.id : sale.photoId,
+        photo: current ? current.name : sale.photo,
+        media: current ? current.media : sale.media,
         buyer: formData.get("buyer").trim(),
         payment: formData.get("payment"),
         date: formData.get("date"),
@@ -1505,7 +1515,7 @@ function setupSalesPage(page) {
     });
 
     dialog.showModal();
-    $("#edit-sale-photo", dialog).focus();
+    $("#edit-sale-buyer", dialog).focus();
   }
 
   function render() {
@@ -1521,15 +1531,16 @@ function setupSalesPage(page) {
       return;
     }
     const shown = rows.filter(r =>
-      (!q || r.photo.toLowerCase().includes(q) || r.buyer.toLowerCase().includes(q)) &&
+      (!q || (saleListing(r)?.name || r.photo).toLowerCase().includes(q) || r.buyer.toLowerCase().includes(q)) &&
       (!pay.value || r.payment === pay.value) &&
       (!from.value || r.date >= from.value) && (!to.value || r.date <= to.value));
     tbody.innerHTML = shown.map(r => {
-      const photo = PRINTS.find(print => print.name === r.photo);
+      const photo = saleListing(r);
+      const photoName = photo ? photo.name : r.photo;
       return `
       <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
-        <td><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(r.photo)}">${escapeHTML(r.photo)}</button></div></td>
-        <td>${escapeHTML(photo ? collLabel(photo) : "—")}</td><td>${escapeHTML(photo?.media || "—")}</td>
+        <td><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${escapeHTML(photoName)}</button></div></td>
+        <td>${escapeHTML(photo ? collLabel(photo) : "—")}</td><td>${escapeHTML(photo?.media || r.media || "—")}</td>
         <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td>${escapeHTML(r.date)}</td>
         <td class="amount">${money(r.amount)}</td>
       </tr>`;
@@ -1553,8 +1564,8 @@ function setupAddSale(page) {
   let chosen = null;
 
   // Prints that already have a sale recorded show as sold (digital licences can be sold again).
-  const soldNames = new Set(savedSales().map(sale => sale.photo));
-  const listings = PRINTS.filter(p => !p.archived).map(p => ({ ...p, sold: p.media === "Print" && soldNames.has(p.name) }));
+  const soldSet = soldIds(savedSales());
+  const listings = PRINTS.filter(p => !p.archived).map(p => ({ ...p, sold: p.media === "Print" && soldSet.has(p.id) }));
 
   coll.insertAdjacentHTML("beforeend", [...new Set(listings.flatMap(p => p.colls))].map(c => `<option>${c}</option>`).join(""));
 
@@ -1641,7 +1652,7 @@ function setupAddSale(page) {
       return;
     }
     const qs = new URLSearchParams({
-      photo: chosen.name, media: chosen.media, buyer: f("#sale-buyer").value.trim(), payment: f("#sale-pay").value,
+      photoId: chosen.id, photo: chosen.name, media: chosen.media, buyer: f("#sale-buyer").value.trim(), payment: f("#sale-pay").value,
       date: f("#sale-date").value, amount: f("#sale-amount").value,
     });
     location.href = `sales.html?${qs}`;
@@ -1660,9 +1671,9 @@ if (homeStats) {
   const today = todayISO();
   const month = today.slice(0, 7), year = today.slice(0, 4);
   const thisMonth = sales.filter(sale => sale.date.startsWith(month));
-  const soldNames = new Set(sales.map(sale => sale.photo));
+  const soldSet = soldIds(sales);
   const fmtMoney = n => `CAD $${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-  $("[data-stat=listings]").textContent = PRINTS.filter(p => !p.archived && !(p.media === "Print" && soldNames.has(p.name))).length.toLocaleString();
+  $("[data-stat=listings]").textContent = PRINTS.filter(p => !p.archived && !(p.media === "Print" && soldSet.has(p.id))).length.toLocaleString();
   $("[data-stat=sales-month]").textContent = thisMonth.length;
   $("[data-stat=earnings-month]").textContent = fmtMoney(thisMonth.reduce((sum, sale) => sum + Number(sale.amount), 0));
 

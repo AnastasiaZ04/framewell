@@ -376,3 +376,5 @@ dialog.zoom img { display: block; max-width: 92vw; max-height: 88vh; border-radi
   body.drawer-open .app { margin-right: 0; }
   body.drawer-open .bulk-bar { right: 12px; }
 }
+
+.sale-editor input[readonly] { background: #f3f3ef; color: var(--muted); cursor: default; }
