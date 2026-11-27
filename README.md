@@ -1,6 +1,6 @@
 # Framewell
 
-A high-fiedlity prototype of a photo library and sales tracker for photographers.
+A high-fidelity prototype of a photo library and sales tracker for photographers.
 
 All data is hard-coded sample data.
 

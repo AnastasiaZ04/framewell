@@ -1362,7 +1362,7 @@ if (photoStat) photoStat.textContent = activePhotos().length.toLocaleString();
   if (!uploaded) return;
   const where = params.get("c") ? escapeHTML(params.get("c")) : `${params.get("to")} collections`;
   const note = params.get("note") === "thumbs" ? " Browser storage is full, so thumbnails weren't kept." : "";
-  toast(`${uploaded} of ${plural(Number(uploaded))} uploaded to ${where}.${note}`, 6000);
+  toast(`${plural(Number(uploaded))} uploaded to ${where}.${note}`, 6000);
   params.delete("uploaded"); params.delete("note"); params.delete("to");
   history.replaceState(null, "", `${location.pathname}${params.toString() ? `?${params}` : ""}`);
 })();
@@ -1717,7 +1717,7 @@ function setupSalesPage(page) {
 
 function setupAddSale(page) {
   const step1 = $("#step-1", page), step2 = $("#step-2", page);
-  const picker = $("#picker", page), next = $("#to-step-2", page);
+  const picker = $("#picker", page), nextBtns = $$("[data-next]", page);
   const q = $("#pick-search", page), coll = $("#pick-coll", page), media = $("#pick-media", page);
   let chosen = null;
 
@@ -1760,16 +1760,21 @@ function setupAddSale(page) {
     const p = listings.find(x => x.name === el.dataset.name);
     if (p.sold) { toast(`“${escapeHTML(p.name)}” is sold out. ${p.stock === 1 ? "Its only print has" : `All ${p.stock} prints have`} been sold. To sell more, increase the number of prints in Photo Details.`, 6000); return; }
     chosen = chosen && chosen.name === p.name ? null : p;     // clicking the selected photo again deselects it
-    next.disabled = !chosen;
-    $("#chosen-label", page).textContent = chosen ? `Selected: ${chosen.name}` : NO_PHOTO_MSG;
+    showChosen();
     render();
   });
-  const NO_PHOTO_MSG = "Click the photo you sold to continue.";
-  $("#chosen-label", page).textContent = NO_PHOTO_MSG;
+  // Both action rows (above and below the photos) show the same selection and Next state.
+  function showChosen() {
+    nextBtns.forEach(b => { b.disabled = !chosen; });
+    $$("[data-chosen-label]", page).forEach(l => {
+      l.textContent = chosen ? `Selected: ${chosen.name}` : "Click the photo you sold to continue.";
+    });
+  }
+  showChosen();
   [q, coll, media].forEach(el => el.addEventListener("input", render));
   render();
 
-  next.addEventListener("click", () => {
+  nextBtns.forEach(b => b.addEventListener("click", () => {
     if (!chosen) return;
     const sumThumb = $("#sum-thumb", page);
     sumThumb.style.setProperty("--h", chosen.hue);
@@ -1793,7 +1798,7 @@ function setupAddSale(page) {
     step2.classList.remove("hidden");
     $$(".stepper .step", page).forEach((s, i) => s.className = `step ${i === 0 ? "done" : "current"}`);
     window.scrollTo(0, 0);
-  });
+  }));
   $("#back-step-1", page).addEventListener("click", () => {
     step2.classList.add("hidden");
     step1.classList.remove("hidden");

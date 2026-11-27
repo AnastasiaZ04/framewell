@@ -281,6 +281,8 @@ tr.new td { background: var(--accent-soft); }
 .picker .photo .meta.stock.low { color: var(--danger); font-weight: 600; }
 .sale-summary dl > div { display: contents; }
 .step-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.step-actions .chosen-label { margin-right: auto; align-self: center; }
+.step-actions-top { margin: 0 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
 
 .sale-summary { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }
 .sale-summary .big-thumb { width: 160px; aspect-ratio: 4/3; border-radius: var(--radius); flex: none;
