@@ -686,7 +686,10 @@ function setupPhotoView(root) {
   // Filters
   const filters = { media: new Set(["digital", "film"]), cats: new Set(), from: "", to: "" };
   filtersEl.innerHTML = filtersMarkup();
+  // On phones the filters would fill the whole first screen, so start them collapsed.
+  if (window.matchMedia("(max-width: 760px)").matches) filtersEl.open = false;
   const isFiltering = () => filters.media.size < 2 || filters.cats.size > 0 || filters.from || filters.to;
+  const activeFilterCount = () => (filters.media.size < 2 ? 1 : 0) + filters.cats.size + (filters.from ? 1 : 0) + (filters.to ? 1 : 0);
   filtersEl.addEventListener("change", e => {
     const t = e.target;
     if (t.matches("[data-f-media]")) t.checked ? filters.media.add(t.value) : filters.media.delete(t.value);
@@ -729,6 +732,8 @@ function setupPhotoView(root) {
     $("[data-clear]", grid)?.addEventListener("click", clearFilters);
 
     countEl && (countEl.textContent = isFiltering() ? `${visible.length} of ${plural(all.length)}` : plural(all.length));
+    const n = activeFilterCount();
+    $("summary", filtersEl).textContent = n ? `Filters (${n} active)` : "Filters";
     $("[data-f-date-warn]", filtersEl).classList.toggle("hidden", !(filters.from && filters.to && filters.from > filters.to));
     const meta = $("[data-view-meta]", root);
     if (meta && groupName) {
@@ -1695,9 +1700,9 @@ function setupSalesPage(page) {
       const photoName = photo ? photo.name : r.photo;
       return `
       <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
-        <td><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${escapeHTML(photoName)}</button></div></td>
-        <td>${escapeHTML(photo ? collLabel(photo) : "—")}</td><td>${escapeHTML(photo?.media || r.media || "—")}</td>
-        <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td style="white-space:nowrap">${escapeHTML(fmtDate(r.date))}</td>
+        <td class="c-photo"><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${escapeHTML(photoName)}</button></div></td>
+        <td class="c-coll" data-label="Collection">${escapeHTML(photo ? collLabel(photo) : "—")}</td><td class="c-media" data-label="Media">${escapeHTML(photo?.media || r.media || "—")}</td>
+        <td class="c-buyer" data-label="Buyer">${escapeHTML(r.buyer)}</td><td class="c-pay" data-label="Payment">${escapeHTML(r.payment)}</td><td class="c-date" data-label="Date" style="white-space:nowrap">${escapeHTML(fmtDate(r.date))}</td>
         <td class="amount">${money(r.amount)}</td>
       </tr>`;
     }).join("") || (rows.length

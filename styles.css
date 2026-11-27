@@ -382,3 +382,60 @@ dialog.zoom img { display: block; max-width: 92vw; max-height: 88vh; border-radi
 }
 
 .sale-editor input[readonly] { background: #f3f3ef; color: var(--muted); cursor: default; }
+
+/* ---------- Phone layout fixes ---------- */
+@media (max-width: 760px) {
+  /* Grids can shrink below their longest photo name, so the page never scrolls sideways */
+  .library, .library > section { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .photo .meta { overflow-wrap: anywhere; }
+
+  /* Filters start collapsed; the summary looks like a tappable row */
+  .filters { padding: 0 14px; }
+  .filters summary { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; list-style: none; }
+  .filters summary::-webkit-details-marker { display: none; }
+  .filters summary::after { content: "▾"; color: var(--muted); }
+  .filters[open] summary::after { content: "▴"; }
+  .filters[open] { padding-bottom: 14px; }
+
+  /* Toolbar: count and buttons on one line, selection hint on its own line */
+  .toolbar .group { flex-wrap: wrap; }
+  .toolbar [data-view-count] { white-space: nowrap; }
+  .toolbar .select-hint { white-space: normal; flex-basis: 100%; order: 5; }
+
+  /* Collections: two cards per row instead of one huge card */
+  .collections { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .collection .title { font-size: 14px; overflow-wrap: anywhere; }
+  .collection .meta { font-size: 12px; }
+
+  /* Selection bar: count on top, actions share one row */
+  .bulk-bar { gap: 8px; }
+  .bulk-bar .count { flex-basis: 100%; }
+  .bulk-bar .btn { flex: 1; justify-content: center; padding: 8px 6px; font-size: 14px; }
+
+  /* My Sales filters: payment method gets its own row, dates share the next */
+  .filters-row select { flex-basis: 100%; }
+
+  /* My Sales table becomes one card per sale */
+  .table-wrap { overflow: visible; background: none; border: 0; }
+  .table-wrap table { min-width: 0; }
+  .table-wrap thead { display: none; }
+  .table-wrap tbody tr[data-sale-index] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px; }
+  .table-wrap tbody tr.new { outline: 2px solid var(--accent); }
+  .table-wrap tbody td { display: block; padding: 0; border: 0; white-space: normal; font-size: 13px; color: var(--muted); }
+  .table-wrap td[data-label]::before { content: attr(data-label) ": "; }
+  .table-wrap td.c-photo { grid-column: 1; font-size: 15px; color: var(--text); }
+  .table-wrap td.amount { grid-column: 2; grid-row: 1; align-self: center; font-weight: 700; font-size: 15px; color: var(--text); }
+  .table-wrap td.c-date, .table-wrap td.c-pay { grid-column: 2; text-align: right; }
+  .table-wrap td.c-date::before, .table-wrap td.c-pay::before { content: none; }
+  .table-wrap td.c-coll, .table-wrap td.c-buyer, .table-wrap td.c-media { grid-column: 1; }
+  .table-wrap .photo-cell { min-width: 0; }
+  .table-wrap td.c-photo { min-width: 0; }
+  .table-wrap .sale-edit-trigger { overflow-wrap: anywhere; text-align: left; min-width: 0; }
+  .table-wrap tbody td[colspan] { display: table-cell; padding: 24px 12px; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
+
+  /* Edit Sale: Delete gets its own full-width row below Cancel / Save */
+  .sale-editor .d-actions .sale-delete { order: 3; flex-basis: 100%; }
+}
