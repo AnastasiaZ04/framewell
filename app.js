@@ -201,6 +201,18 @@ function thumbAttrs(p, extraClass = "") {
   return `class="thumb ${p.src ? "has-img" : ""} ${extraClass}" style="--h:${p.hue}${img}"`;
 }
 
+const ENLARGE_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>`;
+
+// Shows one photo large, with its name. Esc, the close button or clicking outside closes it.
+function openPhotoZoom(p) {
+  const d = makeDialog(`
+    ${p.src ? `<img src="${p.src}" alt="${escapeHTML(p.name)}">`
+      : `<div class="zoom-none" style="--h:${p.hue}">No preview for this photo</div>`}
+    <div class="zoom-caption">${escapeHTML(p.name)}${p.date ? ` · Taken ${fmtDate(p.date)}` : ""}</div>
+    <button type="button" class="zoom-min" data-cancel aria-label="Close enlarged photo" title="Close (Esc)">✕</button>`, "zoom");
+  $(".zoom-min", d).focus();
+}
+
 function photoTile(p, selected) {
   const film = p.media === "film";
   return `
@@ -209,6 +221,7 @@ function photoTile(p, selected) {
       <div ${thumbAttrs(p)}>
         <span class="check">✓</span>
         <span class="badge ${film ? "film" : ""}">${film ? "FILM" : "DIGITAL"}</span>
+        <button type="button" class="zoom-btn" data-zoom aria-label="Enlarge ${escapeHTML(p.name)}" title="Enlarge">${ENLARGE_ICON}</button>
       </div>
       <div class="name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
     </div>`;
@@ -423,7 +436,8 @@ const EditPanel = (() => {
     else if (!single) dateHint = `Unchanged: these photos have different capture dates. Pick a date from the calendar to give them all the same one.`;
 
     const preview = single
-      ? `<div ${thumbAttrs(p, "preview")}></div>`
+      ? `<button type="button" ${thumbAttrs(p, "preview zoomable")} data-drawer-zoom aria-label="Enlarge ${escapeHTML(p.name)}" title="Click to enlarge">
+           <span class="zoom-btn" aria-hidden="true">${ENLARGE_ICON}</span></button>`
       : `<div ${thumbAttrs(p, "preview stack")}></div>`;
 
     drawer.innerHTML = `
@@ -535,6 +549,7 @@ const EditPanel = (() => {
 
   function onClick(e) {
     if (e.target.closest("[data-close]")) close();
+    if (e.target.closest("[data-drawer-zoom]")) openPhotoZoom(ctx.selected()[0]);
     if (e.target.closest("[data-reset-date]")) { delete dirty.date; render(); }
     if (e.target.closest("[data-save]")) save();
     if (e.target.closest("[data-panel-collection]")) {
@@ -797,8 +812,15 @@ function setupPhotoView(root) {
     el.setAttribute("aria-pressed", String(selected.has(id)));
     update();
   }
-  grid.addEventListener("click", e => { const el = e.target.closest(".photo"); if (el) toggle(el); });
+  grid.addEventListener("click", e => {
+    const el = e.target.closest(".photo");
+    if (!el) return;
+    // The enlarge button opens the photo big instead of selecting it.
+    if (e.target.closest("[data-zoom]")) { openPhotoZoom(lib.photos.find(p => p.id === el.dataset.id)); return; }
+    toggle(el);
+  });
   grid.addEventListener("keydown", e => {
+    if (e.target.closest("[data-zoom]")) return;     // Enter on the enlarge button = its own click
     const el = e.target.closest(".photo");
     if (el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(el); }
   });

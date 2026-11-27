@@ -390,6 +390,18 @@ dialog.zoom img { display: block; max-width: 92vw; max-height: 88vh; border-radi
   display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; }
 .zoom-min:hover { background: rgba(0,0,0,.85); }
 .zoom-min:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.zoom-min { color: #fff; font-size: 16px; }
+.zoom-caption { color: #fff; text-align: center; margin-top: 10px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+
+/* Enlarge button on photo tiles (bottom right). Shows on hover/focus; always visible on touch screens. */
+.zoom-btn { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; background: rgba(0,0,0,.6); color: #fff; opacity: 0; transition: opacity .15s; cursor: zoom-in; }
+.photo:hover .zoom-btn, .photo:focus-within .zoom-btn, .zoomable .zoom-btn { opacity: 1; }
+.zoom-btn:hover { background: rgba(0,0,0,.85); }
+.zoom-btn:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
+@media (hover: none) { .zoom-btn { opacity: 1; } }
+/* Edit Details preview is clickable */
+.drawer .preview.zoomable { position: relative; display: block; border: 0; padding: 0; cursor: zoom-in; }
 
 @media (max-width: 1100px) {
   body.drawer-open .library { grid-template-columns: 1fr; }
