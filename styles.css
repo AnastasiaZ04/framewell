@@ -278,6 +278,8 @@ tr.new td { background: var(--accent-soft); }
 .picker .photo.sold { cursor: not-allowed; opacity: .45; }
 .picker .photo.sold .badge { background: var(--danger); color: #fff; }
 .picker .photo .meta { color: var(--muted); font-size: 12px; }
+.picker .photo .meta.stock.low { color: var(--danger); font-weight: 600; }
+.sale-summary dl > div { display: contents; }
 .step-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
 .sale-summary { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; }

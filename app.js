@@ -439,6 +439,7 @@ const EditPanel = (() => {
             }).join("")}
           </div>
         </div>
+        ${printsField(sel)}
       </div>
       <footer>
         <button class="btn" data-close>Cancel</button>
@@ -467,7 +468,17 @@ const EditPanel = (() => {
       if (t.value) dirty.date = t.value; else delete dirty.date;
       render();
     }
-    if (t.name === "ed-media") { if (t.value) dirty.media = t.value; else delete dirty.media; }
+    if (t.name === "ed-media") { if (t.value) dirty.media = t.value; else delete dirty.media; render(); }
+    if (t.id === "ed-prints") {
+      $("#ed-prints-field", drawer).classList.remove("invalid");
+      if (t.value === "") { delete dirty.prints; return; }
+      dirty.prints = Number(t.value);
+      const sold = Number(t.min);
+      if (Number.isInteger(dirty.prints) && dirty.prints >= sold) {
+        const left = dirty.prints - sold;
+        $("#ed-prints-hint", drawer).innerHTML = `${sold} sold · ${left === 0 ? "<strong>Sold out</strong>" : `${left} left to sell`}`;
+      }
+    }
   }
 
   function onClick(e) {
@@ -483,6 +494,26 @@ const EditPanel = (() => {
     }
   }
 
+  // The photo as it will be sold once the panel is saved (media type changes whether it is a print).
+  const pendingListing = p => listingFor({ ...p, media: dirty.media ?? p.media, byMedia: dirty.media ? true : p.byMedia });
+
+  // "Prints available" field: only for a single photo that is sold as a print.
+  function printsField(sel) {
+    if (sel.length !== 1) return "";
+    const p = sel[0], listing = pendingListing(p);
+    if (listing.stock === null) return "";
+    const sold = soldCounts(savedSales()).get(p.id) || 0;
+    const made = dirty.prints ?? listing.stock;
+    const left = Math.max(0, made - sold);
+    return `
+      <div class="field" id="ed-prints-field">
+        <label for="ed-prints">Number of prints made</label>
+        <input id="ed-prints" type="number" min="${sold}" max="999" step="1" value="${made}" style="max-width:120px">
+        <div class="hint" id="ed-prints-hint">${sold} sold · ${left === 0 ? "<strong>Sold out</strong>" : `${left} left to sell`}</div>
+        <div class="error-text">Enter a whole number of at least ${sold}, because ${sold} ${sold === 1 ? "print has" : "prints have"} already been sold.</div>
+      </div>`;
+  }
+
   // Warning shown when the chosen "move to" collection would leave the old one empty.
   function editMoveWarning(sel) {
     const target = dirty.move === "__new" ? (dirty.newColl || "").trim() : dirty.move;
@@ -496,6 +527,14 @@ const EditPanel = (() => {
     if (newName === "") { $("#ed-name-field", drawer).classList.add("invalid"); $("#ed-name", drawer).focus(); return; }
     const typedColl = (dirty.newColl || "").trim();
     if (dirty.move === "__new" && !typedColl) { $("#ed-coll-field", drawer).classList.add("invalid"); $("#ed-coll-new", drawer).focus(); return; }
+    const printsInput = $("#ed-prints", drawer);
+    if (printsInput && dirty.prints !== undefined) {
+      const v = dirty.prints;
+      if (!Number.isInteger(v) || v < Number(printsInput.min) || v > 999) {
+        const field = $("#ed-prints-field", drawer);
+        field.classList.add("invalid"); printsInput.focus(); field.scrollIntoView({ block: "nearest" }); return;
+      }
+    }
     const target = dirty.move === "__new" ? ensureCollection(typedColl) : dirty.move || null;
 
     const touched = new Set();
@@ -513,6 +552,7 @@ const EditPanel = (() => {
       });
       if (dirty.date) p.date = dirty.date;
       if (dirty.media) { p.media = dirty.media; p.byMedia = true; }   // sold as print/licence by its media from now on
+      if (single && printsInput && dirty.prints !== undefined) p.prints = dirty.prints;
       p.colls.forEach(c => touched.add(c));
     });
     touchCollections(touched);
@@ -1305,13 +1345,28 @@ function listingFor(p) {
     colls: p.colls.length ? p.colls : [UNSORTED],
     media: print ? "Print" : "Digital licence",
     price: print ? 80 + (seed % 23) * 10 : 40 + (seed % 10) * 5,
+    // How many copies of a print were made. Digital licences have no limit (null).
+    stock: print ? printsMade(p) : null,
   };
+}
+// Number of prints made of a photo: set by the photographer in Photo Details, or a sample value (1–5).
+function printsMade(p) {
+  if (Number.isInteger(p.prints) && p.prints >= 0) return p.prints;
+  return 1 + [...p.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5;
 }
 const PRINTS = lib.photos.map(listingFor);
 // A sale points at its photo by id, so it keeps working if the sale is edited or the photo is renamed.
 // Older saved sales only have the photo's name, so fall back to matching by name.
 const saleListing = sale => PRINTS.find(p => p.id === sale.photoId) || PRINTS.find(p => p.name === sale.photo);
-const soldIds = sales => new Set(sales.map(sale => saleListing(sale)?.id).filter(Boolean));
+// How many sales each photo has (photo id -> count).
+function soldCounts(sales) {
+  const counts = new Map();
+  sales.forEach(sale => { const id = saleListing(sale)?.id; if (id) counts.set(id, (counts.get(id) || 0) + 1); });
+  return counts;
+}
+// Prints left to sell, or Infinity for digital licences.
+const printsLeft = (listing, counts) => listing.stock === null ? Infinity : Math.max(0, listing.stock - (counts.get(listing.id) || 0));
+const leftLabel = (left, stock) => left === 0 ? "Sold out" : `${left} of ${stock} print${stock === 1 ? "" : "s"} left`;
 SALES.forEach(sale => {
   const print = PRINTS.find(p => p.name === sale.photo);
   sale.photoId = print ? print.id : undefined;
@@ -1392,7 +1447,12 @@ function setupSalesPage(page) {
                    date: params.get("date"), amount: Number(params.get("amount")) });
     newIndex = 0;
     const saved = persistSales(rows);
-    const sold = params.get("media") === "Print" ? " The print is now marked Sold." : "";
+    const listing = saleListing(rows[0]);
+    let sold = "";
+    if (listing && listing.stock !== null) {
+      const left = printsLeft(listing, soldCounts(rows));
+      sold = left === 0 ? " That was the last print, so it is now marked Sold out." : ` ${leftLabel(left, listing.stock)}.`;
+    }
     toast(saved
       ? `Sale recorded: “${escapeHTML(params.get("photo"))}”, ${money(params.get("amount"))} (${escapeHTML((params.get("payment") || "").toLowerCase())}) from ${escapeHTML(params.get("buyer") || "")}.${sold}`
       : "Sale recorded for this session, but it couldn't be saved in this browser.");
@@ -1563,9 +1623,12 @@ function setupAddSale(page) {
   const q = $("#pick-search", page), coll = $("#pick-coll", page), media = $("#pick-media", page);
   let chosen = null;
 
-  // Prints that already have a sale recorded show as sold (digital licences can be sold again).
-  const soldSet = soldIds(savedSales());
-  const listings = PRINTS.filter(p => !p.archived).map(p => ({ ...p, sold: p.media === "Print" && soldSet.has(p.id) }));
+  // A print is sold out once every copy has a sale recorded (digital licences can be sold any number of times).
+  const counts = soldCounts(savedSales());
+  const listings = PRINTS.filter(p => !p.archived).map(p => {
+    const left = printsLeft(p, counts);
+    return { ...p, left, sold: left === 0 };
+  });
 
   coll.insertAdjacentHTML("beforeend", [...new Set(listings.flatMap(p => p.colls))].map(c => `<option>${c}</option>`).join(""));
 
@@ -1582,13 +1645,14 @@ function setupAddSale(page) {
       (!s || p.name.toLowerCase().includes(s)) && (!coll.value || p.colls.includes(coll.value)) && (!media.value || p.media === media.value));
     picker.innerHTML = list.map(p => `
       <div class="photo ${p.sold ? "sold" : ""} ${chosen === p ? "selected" : ""}" data-name="${escapeHTML(p.name)}"
-           title="${p.sold ? "Already sold" : "Select this photo"}">
+           title="${p.sold ? "Sold out: every print has been sold" : "Select this photo"}">
         <div ${thumbAttrs(p)}>
           <span class="check">✓</span>
-          <span class="badge">${p.sold ? "SOLD" : p.media === "Print" ? "PRINT" : "DIGITAL"}</span>
+          <span class="badge">${p.sold ? "SOLD OUT" : p.media === "Print" ? "PRINT" : "DIGITAL"}</span>
         </div>
         <div class="name">${escapeHTML(p.name)}</div>
         <div class="meta">${escapeHTML(collShort(p))} · ${money(p.price)}</div>
+        ${p.stock !== null ? `<div class="meta stock ${p.left === 1 ? "low" : ""}">${leftLabel(p.left, p.stock)}</div>` : ""}
       </div>`).join("") || `<p class="empty">${emptyMessage()} <button class="link-btn" type="button" data-clear-picker>Clear filters</button></p>`;
   }
   picker.addEventListener("click", e => {
@@ -1596,7 +1660,7 @@ function setupAddSale(page) {
     const el = e.target.closest(".photo");
     if (!el) return;
     const p = listings.find(x => x.name === el.dataset.name);
-    if (p.sold) { toast(`“${p.name}” is already sold.`); return; }
+    if (p.sold) { toast(`“${escapeHTML(p.name)}” is sold out. ${p.stock === 1 ? "Its only print has" : `All ${p.stock} prints have`} been sold. To sell more, increase the number of prints in Photo Details.`, 6000); return; }
     chosen = chosen && chosen.name === p.name ? null : p;     // clicking the selected photo again deselects it
     next.disabled = !chosen;
     $("#chosen-label", page).textContent = chosen ? `Selected: ${chosen.name}` : "No photo selected";
@@ -1616,7 +1680,15 @@ function setupAddSale(page) {
     $("#sum-media", page).textContent = chosen.media;
     $("#sum-price", page).textContent = money(chosen.price);
     $("#amount-hint", page).textContent = `Listed price: ${money(chosen.price)}`;
-    $("#sold-note", page).classList.toggle("hidden", chosen.media !== "Print");
+    $("#sum-stock-row", page).classList.toggle("hidden", chosen.stock === null);
+    if (chosen.stock !== null) {
+      $("#sum-stock", page).textContent = leftLabel(chosen.left, chosen.stock);
+      const after = chosen.left - 1;
+      $("#sold-note", page).innerHTML = after === 0
+        ? "This is the <strong>last print</strong>. It will be marked <strong>Sold out</strong> when you record the sale."
+        : `After this sale, <strong>${leftLabel(after, chosen.stock)}</strong>.`;
+    }
+    $("#sold-note", page).classList.toggle("hidden", chosen.stock === null);
     step1.classList.add("hidden");
     step2.classList.remove("hidden");
     $$(".stepper .step", page).forEach((s, i) => s.className = `step ${i === 0 ? "done" : "current"}`);
@@ -1671,9 +1743,9 @@ if (homeStats) {
   const today = todayISO();
   const month = today.slice(0, 7), year = today.slice(0, 4);
   const thisMonth = sales.filter(sale => sale.date.startsWith(month));
-  const soldSet = soldIds(sales);
+  const counts = soldCounts(sales);
   const fmtMoney = n => `CAD $${n.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-  $("[data-stat=listings]").textContent = PRINTS.filter(p => !p.archived && !(p.media === "Print" && soldSet.has(p.id))).length.toLocaleString();
+  $("[data-stat=listings]").textContent = PRINTS.filter(p => !p.archived && printsLeft(p, counts) > 0).length.toLocaleString();
   $("[data-stat=sales-month]").textContent = thisMonth.length;
   $("[data-stat=earnings-month]").textContent = fmtMoney(thisMonth.reduce((sum, sale) => sum + Number(sale.amount), 0));
 
