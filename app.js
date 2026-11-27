@@ -245,6 +245,9 @@ function guardLeaving(hasWork, describe) {
 const FUTURE_DATE_MSG = "This date is in the future. Pick today or an earlier date.";
 const isFuture = iso => Boolean(iso) && iso > todayISO();
 
+// Short summary above a form; each field already says what's wrong right underneath it.
+const fieldsSummary = (n, notDone) => `${n === 1 ? "1 field needs" : `${n} fields need`} attention (marked in red below). ${notDone}`;
+
 function openDeleteDialog({ n, onDelete, onArchive, collections = [] }) {
   const names = collections.map(c => `“${escapeHTML(c)}”`).join(", ");
   const collWarning = collections.length
@@ -1305,7 +1308,7 @@ function setupUpload(form) {
     if (applyAll) {
       const missing = missingFields(shared);
       markInvalid(shared);
-      if (missing.length) { fail(`Please fill in: <strong>${missing.map(m => m[0]).join(", ")}</strong>. Nothing has been uploaded yet.`); return; }
+      if (missing.length) { fail(fieldsSummary(missing.length, "Nothing has been uploaded yet.")); return; }
     } else {
       const incomplete = files.filter(f => missingFields(f.details).length);
       if (incomplete.length) {
@@ -1669,7 +1672,7 @@ function setupSalesPage(page) {
       const problems = checks.filter(c => !c[2]).map(c => c[0]);
       if (problems.length) {
         const box = $("#edit-sale-errors", dialog);
-        box.innerHTML = `Check: <strong>${problems.join(", ")}</strong>. Your changes have not been saved yet.`;
+        box.textContent = fieldsSummary(problems.length, "Your changes have not been saved yet.");
         box.classList.remove("hidden");
         $(`${checks.find(c => !c[2])[1]} input`, dialog).focus();
         return;
@@ -1880,7 +1883,7 @@ function setupAddSale(page) {
     const missing = checks.filter(c => !c[2]).map(c => c[0]);
     const box = f("#sale-errors");
     if (missing.length) {
-      box.innerHTML = `Check: <strong>${missing.join(", ")}</strong>. The sale has not been recorded yet.`;
+      box.textContent = fieldsSummary(missing.length, "The sale has not been recorded yet.");
       box.classList.remove("hidden");
       $(`${checks.find(c => !c[2])[1]} input, ${checks.find(c => !c[2])[1]} select`, page).focus();
       return;

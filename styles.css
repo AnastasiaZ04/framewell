@@ -166,7 +166,7 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 .field input[type=text], .field input[type=date], .field input[type=number], .field select {
   width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; font: inherit; background: var(--surface); }
 .field .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
-.field.invalid input, .field.invalid select, .field.invalid .options { outline: 2px solid var(--danger); outline-offset: 2px; border-radius: 6px; }
+.field.invalid input:not([type=checkbox]):not([type=radio]), .field.invalid select, .field.invalid .options { outline: 2px solid var(--danger); outline-offset: 2px; border-radius: 6px; }
 .field .error-text { color: var(--danger); font-size: 12px; margin-top: 4px; display: none; }
 .field.invalid .error-text { display: block; }
 .options { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
