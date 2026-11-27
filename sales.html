@@ -28,8 +28,8 @@
     </div>
 
     <section class="stats two">
-      <div class="card stat"><div class="label">Number of sales</div><div class="value" id="stat-count">0</div></div>
-      <div class="card stat"><div class="label">Total sales</div><div class="value" id="stat-total">CAD $0.00</div></div>
+      <div class="card stat"><div class="label" id="stat-count-label">Number of sales</div><div class="value" id="stat-count">0</div></div>
+      <div class="card stat"><div class="label" id="stat-total-label">Total sales</div><div class="value" id="stat-total">CAD $0.00</div></div>
     </section>
 
     <div class="filters-row">
@@ -43,6 +43,8 @@
       <span class="subtitle">From</span><input id="sales-from" type="date" aria-label="From date">
       <span class="subtitle">to</span><input id="sales-to" type="date" aria-label="To date">
     </div>
+
+    <p id="stat-note" class="subtitle stat-note hidden" aria-live="polite"></p>
 
     <div id="sales-range-error" class="alert alert-error hidden" role="alert">The “From” date must be on or before the “to” date. Change one of the dates to see your sales.</div>
 

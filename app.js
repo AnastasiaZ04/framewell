@@ -1539,9 +1539,17 @@ function setupSalesPage(page) {
   const search = $("#sales-search", page), pay = $("#sales-pay", page);
   const from = $("#sales-from", page), to = $("#sales-to", page);
 
-  function updateStats() {
-    $("#stat-count", page).textContent = rows.length;
-    $("#stat-total", page).textContent = money(rows.reduce((sum, sale) => sum + Number(sale.amount), 0));
+  // Totals follow the search and filters, and the labels say so, so the numbers always match the table.
+  function updateStats(shown = rows) {
+    const filtered = shown !== rows && shown.length !== rows.length;
+    $("#stat-count", page).textContent = shown.length;
+    $("#stat-total", page).textContent = money(shown.reduce((sum, sale) => sum + Number(sale.amount), 0));
+    $("#stat-count-label", page).textContent = filtered ? "Sales shown" : "Number of sales";
+    $("#stat-total-label", page).textContent = filtered ? "Total of sales shown" : "Total sales";
+    $("#stat-note", page).innerHTML = filtered
+      ? `Showing ${shown.length} of ${rows.length} sales (${money(rows.reduce((s, r) => s + Number(r.amount), 0))} in total). <button class="link-btn" type="button" data-clear-stats>Show all</button>`
+      : "";
+    $("#stat-note", page).classList.toggle("hidden", !filtered);
   }
 
   function openSaleEditor(index) {
@@ -1679,6 +1687,8 @@ function setupSalesPage(page) {
     $("#edit-sale-buyer", dialog).focus();
   }
 
+  function clearSalesFilters() { search.value = pay.value = from.value = to.value = ""; render(); }
+
   function render() {
     const q = search.value.trim().toLowerCase();
     const badRange = Boolean(from.value && to.value && from.value > to.value);
@@ -1689,12 +1699,14 @@ function setupSalesPage(page) {
     to.classList.toggle("invalid", badRange);
     if (badRange) {
       tbody.innerHTML = `<tr><td colspan="7" class="subtitle">Fix the date range above to see matching sales.</td></tr>`;
+      updateStats();
       return;
     }
     const shown = rows.filter(r =>
       (!q || (saleListing(r)?.name || r.photo).toLowerCase().includes(q) || r.buyer.toLowerCase().includes(q)) &&
       (!pay.value || r.payment === pay.value) &&
       (!from.value || r.date >= from.value) && (!to.value || r.date <= to.value));
+    updateStats(shown);
     tbody.innerHTML = shown.map(r => {
       const photo = saleListing(r);
       const photoName = photo ? photo.name : r.photo;
@@ -1709,7 +1721,8 @@ function setupSalesPage(page) {
       ? `<tr><td colspan="7" class="subtitle">No sales match your search. <button class="link-btn" data-clear>Clear filters</button></td></tr>`
       : `<tr><td colspan="7" class="subtitle">No sales recorded yet. When you sell a print or digital licence, <a class="link-btn" href="add-sale.html">add the sale</a> to keep track of it here.</td></tr>`);
     $(".sales-edit-hint", page)?.classList.toggle("hidden", !rows.length);
-    $("[data-clear]", tbody)?.addEventListener("click", () => { search.value = pay.value = from.value = to.value = ""; render(); });
+    $("[data-clear]", tbody)?.addEventListener("click", clearSalesFilters);
+    $("[data-clear-stats]", page)?.addEventListener("click", clearSalesFilters);
   }
   tbody.addEventListener("click", event => {
     const row = event.target.closest("tr[data-sale-index]");
@@ -1751,7 +1764,7 @@ function setupAddSale(page) {
            title="${p.sold ? "Sold out: every print has been sold" : "Select this photo"}">
         <div ${thumbAttrs(p)}>
           <span class="check">✓</span>
-          <span class="badge">${p.sold ? "SOLD OUT" : p.media === "Print" ? "PRINT" : "DIGITAL"}</span>
+          <span class="badge">${p.sold ? "SOLD OUT" : p.media === "Print" ? "PRINT" : "LICENCE"}</span>
         </div>
         <div class="name">${escapeHTML(p.name)}</div>
         <div class="meta">${escapeHTML(collShort(p))} · ${money(p.price)}</div>

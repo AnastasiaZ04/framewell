@@ -63,6 +63,7 @@ button { font: inherit; cursor: pointer; }
 /* ---------- Cards / stats ---------- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.stat-note { margin: -6px 0 12px; }
 .stat .label { color: var(--muted); font-size: 13px; }
 .stat .value { font-size: 26px; font-weight: 700; margin-top: 4px; }
 
