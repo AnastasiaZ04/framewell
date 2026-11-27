@@ -205,6 +205,31 @@ function makeDialog(html, className = "") {
   return d;
 }
 
+// Ask before a menu or Back link throws away unsaved work on this page.
+// hasWork() says whether there is anything to lose; describe() explains what would be lost.
+function guardLeaving(hasWork, describe) {
+  document.addEventListener("click", e => {
+    const link = e.target.closest("a[href]");
+    if (!link || link.closest("dialog, .toast") || link.getAttribute("href").startsWith("#") || !hasWork()) return;
+    e.preventDefault();
+    const d = makeDialog(`
+      <div class="d-body">
+        <div class="warn-icon">!</div>
+        <h2>Leave without saving?</h2>
+        <p>${describe()}</p>
+      </div>
+      <div class="d-actions">
+        <button class="btn" data-cancel>Stay on this page</button>
+        <button class="btn btn-danger" data-leave>Leave and discard</button>
+      </div>`);
+    $("[data-leave]", d).addEventListener("click", () => { location.href = link.href; });
+  });
+}
+
+// Dates can't be in the future (photos haven't been taken yet, sales haven't happened yet).
+const FUTURE_DATE_MSG = "This date is in the future. Pick today or an earlier date.";
+const isFuture = iso => Boolean(iso) && iso > todayISO();
+
 function openDeleteDialog({ n, onDelete, onArchive, collections = [] }) {
   const names = collections.map(c => `“${escapeHTML(c)}”`).join(", ");
   const collWarning = collections.length
@@ -424,10 +449,11 @@ const EditPanel = (() => {
             }).join("")}
           </div>
         </div>
-        <div class="field">
+        <div class="field" id="ed-date-field">
           <label for="ed-date">Photo Capture Date</label>
-          <input id="ed-date" type="date" value="${dateValue}">
+          <input id="ed-date" type="date" max="${todayISO()}" value="${dateValue}">
           <div class="hint" id="ed-date-hint">${dateHint}</div>
+          <div class="error-text">${FUTURE_DATE_MSG}</div>
         </div>
         <div class="field">
           <span class="label">Media Type</span>
@@ -465,6 +491,7 @@ const EditPanel = (() => {
     }
     if (t.dataset.cat) { dirty.cats[t.dataset.cat] = t.checked; t.parentElement.querySelector(".mixed")?.remove(); }
     if (t.id === "ed-date" && e.type === "change") {
+      if (isFuture(t.value)) { delete dirty.date; $("#ed-date-field", drawer).classList.add("invalid"); return; }
       if (t.value) dirty.date = t.value; else delete dirty.date;
       render();
     }
@@ -535,7 +562,13 @@ const EditPanel = (() => {
         field.classList.add("invalid"); printsInput.focus(); field.scrollIntoView({ block: "nearest" }); return;
       }
     }
+    const dateField = $("#ed-date-field", drawer);
+    if (isFuture($("#ed-date", drawer).value)) { dateField.classList.add("invalid"); $("#ed-date", drawer).focus(); dateField.scrollIntoView({ block: "nearest" }); return; }
     const target = dirty.move === "__new" ? ensureCollection(typedColl) : dirty.move || null;
+
+    // Nothing actually changed: say so instead of claiming the photos were saved.
+    const snapshot = () => JSON.stringify(sel.map(p => [p.name, p.colls, [...p.cats].sort(), p.date, p.media, p.prints]));
+    const before = snapshot();
 
     const touched = new Set();
     sel.forEach(p => {
@@ -555,6 +588,12 @@ const EditPanel = (() => {
       if (single && printsInput && dirty.prints !== undefined) p.prints = dirty.prints;
       p.colls.forEach(c => touched.add(c));
     });
+    if (snapshot() === before) {
+      pruneCollections();       // drops a "+ New collection" that ended up with no photos
+      close();
+      toast(`No changes to save. ${single ? "This photo's" : "These photos'"} details are the same as before.`);
+      return;
+    }
     touchCollections(touched);
     const gone = pruneCollections();
 
@@ -612,6 +651,14 @@ function setupPhotoView(root) {
   const deselectAllBtn = $("[data-deselect-all]", root);
   const selected = new Set();
   let visible = [];
+
+  // Tells first-time users that photos can be selected, and what they can do with them.
+  const selectHint = document.createElement("span");
+  selectHint.className = "subtitle select-hint";
+  selectHint.textContent = kind === "archived"
+    ? "Click photos to select them, then restore or delete."
+    : "Click photos to select them, then archive, edit or delete.";
+  countEl?.after(selectHint);
 
   let groupName = null;
   if (kind === "collection") groupName = params.get("c") || collectionNames()[0];
@@ -699,6 +746,7 @@ function setupPhotoView(root) {
     const n = selected.size;
     bar.classList.toggle("show", n > 0);
     deselectAllBtn?.classList.toggle("hidden", n === 0);
+    selectHint.classList.toggle("hidden", n > 0 || !visible.length);
     $(".count", bar).textContent = `${n} selected`;
     $$("[data-count-label]", bar).forEach(b => { b.textContent = `${b.dataset.countLabel} ${n}`; });
     EditPanel.refresh();
@@ -842,7 +890,9 @@ function setupCollectionsList(section) {
           <div class="title">${escapeHTML(g.name)}</div>
           <div class="meta">${meta}</div>
         </a>`;
-    }).join("") || `<div class="empty">${archived ? "No archived photos. Photos you archive will show up here." : "No collections yet."}</div>`;
+    }).join("") || `<div class="empty">${archived
+      ? `No archived photos. To hide photos you don't need right now without deleting them, select them in <a class="link-btn" href="photos.html">All Photos</a> and press Archive. They will show up here.`
+      : `No collections yet. To make one, <a class="link-btn" href="upload.html">upload photos</a> and choose “+ New collection”, or select photos in <a class="link-btn" href="photos.html">All Photos</a> and press Edit Details.`}</div>`;
     if (countEl) countEl.textContent = plural(groups.length, "collection");
   }
   sortSel.addEventListener("change", render);
@@ -920,10 +970,14 @@ function setupUpload(form) {
     if (!d.coll || (d.coll === "__new" && !d.newColl.trim())) missing.push(["Collection", "f-coll"]);
     if (!d.cats.length) missing.push(["Category", "f-cat"]);
     if (!d.date) missing.push(["Photo Capture Date", "f-date"]);
+    else if (isFuture(d.date)) missing.push(["a Photo Capture Date that isn't in the future", "f-date"]);
     if (!d.media) missing.push(["Media Type", "f-media"]);
     return missing;
   }
+  const dateError = $("#f-date .error-text", form);
+  const setDateError = date => { dateError.textContent = isFuture(date) ? FUTURE_DATE_MSG : "Enter the date the photos were taken."; };
   function markInvalid(d) {
+    setDateError(d.date);
     const missing = missingFields(d).map(([, id]) => id);
     ["f-coll", "f-cat", "f-date", "f-media"].forEach(id => el(id).classList.toggle("invalid", missing.includes(id)));
   }
@@ -937,13 +991,18 @@ function setupUpload(form) {
     if (e.target === applyBox) return;
     Object.assign(current(), readFields());
     showTarget();
-    e.target.closest(".field.invalid")?.classList.remove("invalid");
+    clearFieldError(e.target);
   });
   $("aside", form).addEventListener("change", e => {
     if (e.target === applyBox) return;
     Object.assign(current(), readFields());
-    e.target.closest(".field.invalid")?.classList.remove("invalid");
+    clearFieldError(e.target);
   });
+  // Clear a field's error once it's fixed, but flag a future capture date right away.
+  function clearFieldError(target) {
+    target.closest(".field.invalid")?.classList.remove("invalid");
+    if (target === dateInput && isFuture(dateInput.value)) { setDateError(dateInput.value); el("f-date").classList.add("invalid"); }
+  }
   coll.addEventListener("change", () => { if (coll.value === "__new") newInput.focus(); });
 
   function render() {
@@ -1273,6 +1332,11 @@ function setupUpload(form) {
 
   writeFields(shared);
   render();
+  dateInput.max = todayISO();
+
+  // Menu and Back links would throw the selected photos away, so ask first (like Cancel does).
+  guardLeaving(() => files.length > 0, () =>
+    `You have ${plural(files.length)} ready to upload. If you leave now, ${files.length === 1 ? "it" : "they"} and the details you entered won't be uploaded.`);
 }
 
 /* ---------- Keep pages in sync with the saved library ---------- */
@@ -1379,6 +1443,13 @@ SALES.forEach(sale => {
 SALES.sort((a, b) => b.date.localeCompare(a.date));
 
 const money = n => `CAD $${Number(n).toFixed(2)}`;
+// What's wrong with a sale date, or "" if it's fine.
+function saleDateProblem(date, listing) {
+  if (!date) return "Enter the date of the sale.";
+  if (isFuture(date)) return FUTURE_DATE_MSG;
+  if (listing && listing.date && date < listing.date) return `A photo can't be sold before it was taken. This one was taken on ${fmtDate(listing.date)}.`;
+  return "";
+}
 const collLabel = p => p.colls.join(", ");
 const collShort = p => p.colls[0] + (p.colls.length > 1 ? ` +${p.colls.length - 1}` : "");
 const savedSales = () => {
@@ -1481,33 +1552,38 @@ function setupSalesPage(page) {
       document.body.appendChild(dialog);
     }
     dialog.innerHTML = `
-      <form>
+      <form novalidate>
         <div class="d-body">
           <h2>Edit Sale</h2>
           <p>Update the sale details, then save your changes.</p>
+          <div id="edit-sale-errors" class="alert alert-error hidden" role="alert"></div>
           <div class="field">
             <label for="edit-sale-photo">Photo</label>
             <input id="edit-sale-photo" type="text" readonly value="${escapeHTML(current ? current.name : sale.photo)}">
             <div class="hint">The photo can't be changed. To sell a different photo, delete this sale and add a new one.</div>
           </div>
-          <div class="field">
+          <div class="field" id="es-buyer">
             <label for="edit-sale-buyer">Buyer</label>
-            <input id="edit-sale-buyer" name="buyer" type="text" required maxlength="120" value="${escapeHTML(sale.buyer)}">
+            <input id="edit-sale-buyer" name="buyer" type="text" maxlength="120" value="${escapeHTML(sale.buyer)}">
+            <div class="error-text">Enter the buyer's name.</div>
           </div>
           <div class="field">
             <label for="edit-sale-payment">Payment method</label>
-            <select id="edit-sale-payment" name="payment" required>
+            <select id="edit-sale-payment" name="payment">
               ${["Cash", "Debit", "Credit card", "E-transfer"].map(method =>
                 `<option value="${method}" ${sale.payment === method ? "selected" : ""}>${method}</option>`).join("")}
             </select>
           </div>
-          <div class="field">
+          <div class="field" id="es-date">
             <label for="edit-sale-date">Date</label>
-            <input id="edit-sale-date" name="date" type="date" required value="${escapeHTML(sale.date)}">
+            <input id="edit-sale-date" name="date" type="date" max="${todayISO()}" value="${escapeHTML(sale.date)}">
+            <div class="error-text"></div>
           </div>
-          <div class="field">
+          <div class="field" id="es-amount">
             <label for="edit-sale-amount">Sale amount (CAD)</label>
-            <input id="edit-sale-amount" name="amount" type="number" min="0.01" step="0.01" required value="${Number(sale.amount).toFixed(2)}">
+            <input id="edit-sale-amount" name="amount" type="number" min="0.01" step="0.01" value="${Number(sale.amount).toFixed(2)}">
+            ${current ? `<div class="hint">Listed price: ${money(current.price)}</div>` : ""}
+            <div class="error-text">Enter an amount greater than CAD $0.</div>
           </div>
         </div>
         <div class="d-actions">
@@ -1545,10 +1621,31 @@ function setupSalesPage(page) {
         toast("Sale deleted.");
       });
     });
+    // Fixing a field clears its error straight away.
+    form.addEventListener("input", e => {
+      e.target.closest(".field.invalid")?.classList.remove("invalid");
+      if (!$(".field.invalid", form)) $("#edit-sale-errors", dialog).classList.add("hidden");
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
       normalizeAmountInput(amountInput);
-      if (!form.reportValidity()) return;
+      const date = $("#edit-sale-date", dialog).value;
+      const dateProblem = saleDateProblem(date, current);
+      $("#es-date .error-text", dialog).textContent = dateProblem;
+      const checks = [
+        ["Buyer", "#es-buyer", $("#edit-sale-buyer", dialog).value.trim()],
+        ["Date", "#es-date", !dateProblem],
+        ["Sale amount", "#es-amount", Number(amountInput.value) > 0],
+      ];
+      checks.forEach(([, id, ok]) => $(id, dialog).classList.toggle("invalid", !ok));
+      const problems = checks.filter(c => !c[2]).map(c => c[0]);
+      if (problems.length) {
+        const box = $("#edit-sale-errors", dialog);
+        box.innerHTML = `Check: <strong>${problems.join(", ")}</strong>. Your changes have not been saved yet.`;
+        box.classList.remove("hidden");
+        $(`${checks.find(c => !c[2])[1]} input`, dialog).focus();
+        return;
+      }
 
       const formData = new FormData(form);
       const updatedSale = {
@@ -1560,10 +1657,9 @@ function setupSalesPage(page) {
         date: formData.get("date"),
         amount: Number(formData.get("amount")),
       };
-      if (!updatedSale.photo || !updatedSale.buyer || !Number.isFinite(updatedSale.amount) || updatedSale.amount <= 0) {
-        toast("Enter a photo, buyer, payment method, date, and a sale amount greater than zero.");
-        return;
-      }
+      const unchanged = updatedSale.buyer === sale.buyer && updatedSale.payment === sale.payment &&
+        updatedSale.date === sale.date && updatedSale.amount === Number(sale.amount);
+      if (unchanged) { dialog.close(); toast("No changes to save. The sale is the same as before."); return; }
 
       const updatedRows = rows.map((row, rowIndex) => rowIndex === index ? updatedSale : row);
       if (!persistSales(updatedRows)) return;
@@ -1571,7 +1667,7 @@ function setupSalesPage(page) {
       updateStats();
       render();
       dialog.close();
-      toast("Sale updated and saved.");
+      toast(`Sale for “${escapeHTML(updatedSale.photo)}” updated and saved.`);
     });
 
     dialog.showModal();
@@ -1601,11 +1697,13 @@ function setupSalesPage(page) {
       <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
         <td><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${escapeHTML(photoName)}</button></div></td>
         <td>${escapeHTML(photo ? collLabel(photo) : "—")}</td><td>${escapeHTML(photo?.media || r.media || "—")}</td>
-        <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td>${escapeHTML(r.date)}</td>
+        <td>${escapeHTML(r.buyer)}</td><td>${escapeHTML(r.payment)}</td><td style="white-space:nowrap">${escapeHTML(fmtDate(r.date))}</td>
         <td class="amount">${money(r.amount)}</td>
       </tr>`;
-    }).join("") ||
-      `<tr><td colspan="7" class="subtitle">No sales match your search. <button class="link-btn" data-clear>Clear filters</button></td></tr>`;
+    }).join("") || (rows.length
+      ? `<tr><td colspan="7" class="subtitle">No sales match your search. <button class="link-btn" data-clear>Clear filters</button></td></tr>`
+      : `<tr><td colspan="7" class="subtitle">No sales recorded yet. When you sell a print or digital licence, <a class="link-btn" href="add-sale.html">add the sale</a> to keep track of it here.</td></tr>`);
+    $(".sales-edit-hint", page)?.classList.toggle("hidden", !rows.length);
     $("[data-clear]", tbody)?.addEventListener("click", () => { search.value = pay.value = from.value = to.value = ""; render(); });
   }
   tbody.addEventListener("click", event => {
@@ -1663,9 +1761,11 @@ function setupAddSale(page) {
     if (p.sold) { toast(`“${escapeHTML(p.name)}” is sold out. ${p.stock === 1 ? "Its only print has" : `All ${p.stock} prints have`} been sold. To sell more, increase the number of prints in Photo Details.`, 6000); return; }
     chosen = chosen && chosen.name === p.name ? null : p;     // clicking the selected photo again deselects it
     next.disabled = !chosen;
-    $("#chosen-label", page).textContent = chosen ? `Selected: ${chosen.name}` : "No photo selected";
+    $("#chosen-label", page).textContent = chosen ? `Selected: ${chosen.name}` : NO_PHOTO_MSG;
     render();
   });
+  const NO_PHOTO_MSG = "Click the photo you sold to continue.";
+  $("#chosen-label", page).textContent = NO_PHOTO_MSG;
   [q, coll, media].forEach(el => el.addEventListener("input", render));
   render();
 
@@ -1679,7 +1779,7 @@ function setupAddSale(page) {
     $("#sum-coll", page).textContent = collLabel(chosen);
     $("#sum-media", page).textContent = chosen.media;
     $("#sum-price", page).textContent = money(chosen.price);
-    $("#amount-hint", page).textContent = `Listed price: ${money(chosen.price)}`;
+    showAmountHint();
     $("#sum-stock-row", page).classList.toggle("hidden", chosen.stock === null);
     if (chosen.stock !== null) {
       $("#sum-stock", page).textContent = leftLabel(chosen.left, chosen.stock);
@@ -1700,35 +1800,66 @@ function setupAddSale(page) {
     $$(".stepper .step", page).forEach((s, i) => s.className = `step ${i === 0 ? "current" : ""}`);
   });
 
-  $("#sale-date", page).value = new Date().toISOString().slice(0, 10);
+  // Today's date in the user's own time zone (toISOString would give tomorrow on Calgary evenings).
+  $("#sale-date", page).value = todayISO();
+  $("#sale-date", page).max = todayISO();
 
   const amountInput = $("#sale-amount", page);
   amountInput.addEventListener("blur", () => normalizeAmountInput(amountInput));
+
+  // Compare the amount typed with the listed price, so typos like 1200 instead of 120 stand out.
+  function showAmountHint() {
+    const hint = $("#amount-hint", page);
+    const amount = Number(amountInput.value);
+    const listed = `Listed price: ${money(chosen.price)}`;
+    if (!amountInput.value || !(amount > 0)) { hint.textContent = listed; return; }
+    const diff = amount - chosen.price;
+    if (Math.abs(diff) < 0.005) { hint.textContent = `${listed} · matches the listed price`; return; }
+    const pct = Math.round(Math.abs(diff) / chosen.price * 100);
+    hint.innerHTML = `${listed} · <strong>${money(Math.abs(diff))} ${diff > 0 ? "above" : "below"}</strong> (${pct}%)${pct >= 50 ? ". Check the amount is correct." : ""}`;
+  }
+  amountInput.addEventListener("input", showAmountHint);
+
+  // Fixing a field clears its error straight away; the summary box goes once everything is fixed.
+  $("#sale-form", page).addEventListener("input", e => {
+    e.target.closest(".field.invalid")?.classList.remove("invalid");
+    if (!$("#sale-form .field.invalid", page)) $("#sale-errors", page).classList.add("hidden");
+  });
 
   $("#sale-form", page).addEventListener("submit", e => {
     e.preventDefault();
     normalizeAmountInput(amountInput);
     const f = id => $(id, page);
+    const dateProblem = saleDateProblem(f("#sale-date").value, chosen);
+    $("#fs-date .error-text", page).textContent = dateProblem;
     const checks = [
       ["Buyer name", "#fs-buyer", f("#sale-buyer").value.trim()],
       ["Payment method", "#fs-pay", f("#sale-pay").value],
-      ["Transaction date", "#fs-date", f("#sale-date").value],
+      ["Transaction date", "#fs-date", !dateProblem],
       ["Sale amount", "#fs-amount", Number(f("#sale-amount").value) > 0],
     ];
     checks.forEach(([, id, ok]) => f(id).classList.toggle("invalid", !ok));
     const missing = checks.filter(c => !c[2]).map(c => c[0]);
     const box = f("#sale-errors");
     if (missing.length) {
-      box.innerHTML = `Please fill in: <strong>${missing.join(", ")}</strong>. The sale has not been recorded yet.`;
+      box.innerHTML = `Check: <strong>${missing.join(", ")}</strong>. The sale has not been recorded yet.`;
       box.classList.remove("hidden");
+      $(`${checks.find(c => !c[2])[1]} input, ${checks.find(c => !c[2])[1]} select`, page).focus();
       return;
     }
+    submitting = true;
     const qs = new URLSearchParams({
       photoId: chosen.id, photo: chosen.name, media: chosen.media, buyer: f("#sale-buyer").value.trim(), payment: f("#sale-pay").value,
       date: f("#sale-date").value, amount: f("#sale-amount").value,
     });
     location.href = `sales.html?${qs}`;
   });
+
+  // Once a photo is chosen, menu and Back links would lose the sale, so ask first.
+  let submitting = false;
+  guardLeaving(() => Boolean(chosen) && !submitting, () => !step2.classList.contains("hidden")
+    ? `The sale for “${escapeHTML(chosen.name)}” hasn't been recorded yet. If you leave now, the details you entered will be lost.`
+    : `You selected “${escapeHTML(chosen.name)}” but haven't recorded the sale yet. If you leave now, the sale won't be recorded.`);
 }
 
 const salesPage = $("[data-sales-page]");
