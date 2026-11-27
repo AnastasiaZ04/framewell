@@ -274,7 +274,16 @@ tr.new td { background: var(--accent-soft); }
 .stepper { display: flex; gap: 8px; align-items: center; color: var(--muted); font-weight: 600; margin-bottom: 16px; flex-wrap: wrap; }
 .stepper .step { padding: 4px 12px; border-radius: 999px; background: #ecece8; }
 .stepper .step.current { background: var(--accent); color: #fff; }
-.stepper .step.done { background: var(--accent-soft); color: var(--accent); }
+.stepper .step.done { background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.stepper .step.done:hover { text-decoration: underline; }
+.stepper .step:not(.done) { pointer-events: none; }
+/* Add Sale: names all start the same ("Calgary_Lantern_Festival_…"), so show them in full */
+.picker .photo .name { white-space: normal; overflow-wrap: break-word; }
+/* My Sales table: let long text wrap so Date and Amount fit on a laptop screen */
+td.c-coll { white-space: normal; min-width: 140px; }
+.sale-edit-trigger { overflow-wrap: break-word; text-align: left; }
+/* Select hint sits on its own line under the photo toolbar */
+.select-hint { display: block; margin: -6px 0 12px; }
 
 .picker .photo.sold { cursor: not-allowed; opacity: .45; }
 .picker .photo.sold .badge { background: var(--danger); color: #fff; }
@@ -443,7 +452,7 @@ dialog.zoom img { display: block; max-width: 92vw; max-height: 88vh; border-radi
   .table-wrap td.c-coll, .table-wrap td.c-buyer, .table-wrap td.c-media { grid-column: 1; }
   .table-wrap .photo-cell { min-width: 0; }
   .table-wrap td.c-photo { min-width: 0; }
-  .table-wrap .sale-edit-trigger { overflow-wrap: anywhere; text-align: left; min-width: 0; }
+  .table-wrap .sale-edit-trigger { overflow-wrap: break-word; text-align: left; min-width: 0; }
   .table-wrap tbody td[colspan] { display: table-cell; padding: 24px 12px; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
 
   /* Edit Sale: Delete gets its own full-width row below Cancel / Save */

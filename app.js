@@ -78,10 +78,17 @@ const SAMPLE_IMAGES = {
   Lake_View: ["lake", 7], Downtown: ["downtown", 8], Autumn_Prairie: ["prairie", 10],
   Mountain_Light: ["mountain", 8], Spring_Portraits: ["portrait", 3], IMG: ["misc", 4],
 };
+// The photos not in a collection each get their own image, so none of them look like duplicates.
+const UNSORTED_IMAGES = ["misc/1", "misc/2", "misc/3", "misc/4", "mountain/2", "lake/5"];
 function sampleSrc(id) {
   const m = /^(.+)_(\d+)$/.exec(id);
   const set = m && SAMPLE_IMAGES[m[1]];
-  return set ? `images/${set[0]}/${(Number(m[2]) - 1) % set[1] + 1}.jpg` : null;
+  if (!set) return null;
+  const i = Number(m[2]) - 1;
+  if (m[1] === "IMG") return `images/${UNSORTED_IMAGES[(i - 411) % UNSORTED_IMAGES.length]}.jpg`;
+  // Each repeat starts 3 images later, so repeats don't line up as identical rows or sit side by side.
+  const k = i % set[1], pass = Math.floor(i / set[1]);
+  return `images/${set[0]}/${(k + pass * 3) % set[1] + 1}.jpg`;
 }
 
 function seedLibrary() {
@@ -160,7 +167,7 @@ if (new URLSearchParams(location.search).has("reset")) {
 }
 const lib = loadLibrary();
 // Libraries saved before the sample images existed: give the sample photos their image (keeps all other changes).
-lib.photos.forEach(p => { if (!p.src) p.src = sampleSrc(p.id); });
+lib.photos.forEach(p => { if (!p.src || p.src.startsWith("images/")) p.src = sampleSrc(p.id) || p.src; });
 
 const activePhotos = () => lib.photos.filter(p => !p.archivedAt);
 const inGroup = (p, name) => (name === UNSORTED ? p.colls.length === 0 : p.colls.includes(name));
@@ -417,7 +424,7 @@ const EditPanel = (() => {
 
     const preview = single
       ? `<div ${thumbAttrs(p, "preview")}></div>`
-      : `<div class="preview stack" style="--h:${p.hue}"></div>`;
+      : `<div ${thumbAttrs(p, "preview stack")}></div>`;
 
     drawer.innerHTML = `
       <header>
@@ -676,7 +683,8 @@ function setupPhotoView(root) {
   selectHint.textContent = kind === "archived"
     ? "Click photos to select them, then restore or delete."
     : "Click photos to select them, then archive, edit or delete.";
-  countEl?.after(selectHint);
+  // Its own line under the toolbar, so it never pushes the buttons or Sort by around.
+  countEl?.closest(".toolbar")?.after(selectHint);
 
   let groupName = null;
   if (kind === "collection") groupName = params.get("c") || collectionNames()[0];
@@ -1048,6 +1056,7 @@ function setupUpload(form) {
       </div>`).join("");
 
     const a = active();
+    el("up-scope").classList.toggle("hidden", n === 0);
     el("up-scope").textContent = applyAll
       ? `Applying to ${n === 1 ? "1 photo" : `all ${n} photos`}`
       : a ? `Applying to 1 photo: ${a.name}` : "Select a photo to edit its details";
@@ -1060,7 +1069,7 @@ function setupUpload(form) {
         ${shown.thumb ? "" : `<span class="badge ext">${escapeHTML(shown.ext.toUpperCase())}</span>`}</button>`;
       el("up-preview-name").textContent = applyAll && n > 1 ? `${shown.name} and ${plural(n - 1, "other")}` : shown.name;
     }
-    submit.textContent = `Upload ${plural(n)}`;
+    submit.textContent = n ? `Upload ${plural(n)}` : "Upload photos";
     submit.disabled = n === 0 || ready < n;
   }
 
@@ -1466,6 +1475,8 @@ SALES.forEach(sale => {
 SALES.sort((a, b) => b.date.localeCompare(a.date));
 
 const money = n => `CAD $${Number(n).toFixed(2)}`;
+// Photo names like "Calgary_Lantern_Festival_001" may only wrap after an underscore, never mid-word.
+const wrapName = name => escapeHTML(name).replace(/_/g, "_<wbr>");
 // What's wrong with a sale date, or "" if it's fine.
 function saleDateProblem(date, listing) {
   if (!date) return "Enter the date of the sale.";
@@ -1730,7 +1741,7 @@ function setupSalesPage(page) {
       const photoName = photo ? photo.name : r.photo;
       return `
       <tr data-sale-index="${rows.indexOf(r)}" class="${rows.indexOf(r) === newIndex ? "new" : ""}">
-        <td class="c-photo"><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${escapeHTML(photoName)}</button></div></td>
+        <td class="c-photo"><div class="photo-cell"><span ${thumbAttrs(photo || { hue: 0 }, "mini-thumb")}></span><button class="link-btn sale-edit-trigger" type="button" aria-label="Edit sale for ${escapeHTML(photoName)}">${wrapName(photoName)}</button></div></td>
         <td class="c-coll" data-label="Collection">${escapeHTML(photo ? collLabel(photo) : "—")}</td><td class="c-media" data-label="Media">${escapeHTML(photo?.media || r.media || "—")}</td>
         <td class="c-buyer" data-label="Buyer">${escapeHTML(r.buyer)}</td><td class="c-pay" data-label="Payment">${escapeHTML(r.payment)}</td><td class="c-date" data-label="Date" style="white-space:nowrap">${escapeHTML(fmtDate(r.date))}</td>
         <td class="amount">${money(r.amount)}</td>
@@ -1784,7 +1795,7 @@ function setupAddSale(page) {
           <span class="check">✓</span>
           <span class="badge">${p.sold ? "SOLD OUT" : p.media === "Print" ? "PRINT" : "LICENCE"}</span>
         </div>
-        <div class="name">${escapeHTML(p.name)}</div>
+        <div class="name">${wrapName(p.name)}</div>
         <div class="meta">${escapeHTML(collShort(p))} · ${money(p.price)}</div>
         ${p.stock !== null ? `<div class="meta stock ${p.left === 1 ? "low" : ""}">${leftLabel(p.left, p.stock)}</div>` : ""}
       </div>`).join("") || `<p class="empty">${emptyMessage()} <button class="link-btn" type="button" data-clear-picker>Clear filters</button></p>`;
@@ -1820,6 +1831,8 @@ function setupAddSale(page) {
     $("#sum-coll", page).textContent = collLabel(chosen);
     $("#sum-media", page).textContent = chosen.media;
     $("#sum-price", page).textContent = money(chosen.price);
+    // Most sales are at the listed price, so start with it (kept if you go back and pick the same photo).
+    if (amountFor !== chosen.id) { amountInput.value = chosen.price.toFixed(2); amountFor = chosen.id; }
     showAmountHint();
     $("#sum-stock-row", page).classList.toggle("hidden", chosen.stock === null);
     if (chosen.stock !== null) {
@@ -1833,12 +1846,22 @@ function setupAddSale(page) {
     step1.classList.add("hidden");
     step2.classList.remove("hidden");
     $$(".stepper .step", page).forEach((s, i) => s.className = `step ${i === 0 ? "done" : "current"}`);
+    step1Pill.tabIndex = 0;
     window.scrollTo(0, 0);
   }));
-  $("#back-step-1", page).addEventListener("click", () => {
+  let amountFor = null;
+  function backToStep1() {
     step2.classList.add("hidden");
     step1.classList.remove("hidden");
     $$(".stepper .step", page).forEach((s, i) => s.className = `step ${i === 0 ? "current" : ""}`);
+    step1Pill.tabIndex = -1;
+  }
+  $("#back-step-1", page).addEventListener("click", backToStep1);
+  // A finished step looks clickable, so make it work like Back.
+  const step1Pill = $(".stepper .step", page);
+  step1Pill.addEventListener("click", () => { if (step1Pill.classList.contains("done")) backToStep1(); });
+  step1Pill.addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && step1Pill.classList.contains("done")) { e.preventDefault(); backToStep1(); }
   });
 
   // Today's date in the user's own time zone (toISOString would give tomorrow on Calgary evenings).
