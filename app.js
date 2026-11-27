@@ -695,9 +695,9 @@ function setupPhotoView(root) {
   // Tells first-time users that photos can be selected, and what they can do with them.
   const selectHint = document.createElement("span");
   selectHint.className = "subtitle select-hint";
-  selectHint.textContent = kind === "archived"
+  selectHint.textContent = (kind === "archived"
     ? "Click photos to select them, then restore or delete."
-    : "Click photos to select them, then archive, edit or delete.";
+    : "Click photos to select them, then archive, edit or delete.") + " Double-click a photo to see it larger.";
   // Its own line under the toolbar, so it never pushes the buttons or Sort by around.
   countEl?.closest(".toolbar")?.after(selectHint);
 
@@ -792,7 +792,9 @@ function setupPhotoView(root) {
     const n = selected.size;
     bar.classList.toggle("show", n > 0);
     deselectAllBtn?.classList.toggle("hidden", n === 0);
-    selectHint.classList.toggle("hidden", n > 0 || !visible.length);
+    // Hide the hint without removing its line, so the photos don't jump when the first one is selected.
+    selectHint.classList.toggle("hidden", !visible.length);
+    selectHint.style.visibility = n > 0 ? "hidden" : "";
     $(".count", bar).textContent = `${n} selected`;
     $$("[data-count-label]", bar).forEach(b => { b.textContent = `${b.dataset.countLabel} ${n}`; });
     EditPanel.refresh();
@@ -817,7 +819,15 @@ function setupPhotoView(root) {
     if (!el) return;
     // The enlarge button opens the photo big instead of selecting it.
     if (e.target.closest("[data-zoom]")) { openPhotoZoom(lib.photos.find(p => p.id === el.dataset.id)); return; }
+    if (e.detail > 1) return;            // second click of a double-click: handled below
     toggle(el);
+  });
+  // Double-click enlarges. Its first click already toggled the selection, so undo that: selection stays as it was.
+  grid.addEventListener("dblclick", e => {
+    const el = e.target.closest(".photo");
+    if (!el || e.target.closest("[data-zoom]")) return;
+    toggle(el);
+    openPhotoZoom(lib.photos.find(p => p.id === el.dataset.id));
   });
   grid.addEventListener("keydown", e => {
     if (e.target.closest("[data-zoom]")) return;     // Enter on the enlarge button = its own click
