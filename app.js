@@ -71,11 +71,24 @@ const SEED_COLLECTIONS = [
     cats: ["Portraits"], start: "2025-04-12", days: 30, updated: "2025-07-29", archivedAt: "2025-07-29" },
 ];
 
+// Sample photos (images/<folder>/<n>.jpg, credits in images/CREDITS.md). Collections with more
+// photos than images reuse them in turn.
+const SAMPLE_IMAGES = {
+  Calgary_Lantern_Festival: ["lantern", 8], Chen_Martinez: ["wedding", 7], Iceland: ["iceland", 8],
+  Lake_View: ["lake", 7], Downtown: ["downtown", 8], Autumn_Prairie: ["prairie", 10],
+  Mountain_Light: ["mountain", 8], Spring_Portraits: ["portrait", 3], IMG: ["misc", 4],
+};
+function sampleSrc(id) {
+  const m = /^(.+)_(\d+)$/.exec(id);
+  const set = m && SAMPLE_IMAGES[m[1]];
+  return set ? `images/${set[0]}/${(Number(m[2]) - 1) % set[1] + 1}.jpg` : null;
+}
+
 function seedLibrary() {
   const photos = [];
   const collections = [];
   const addPhoto = (prefix, i, fields) => photos.push({
-    id: `${prefix}_${pad(i, 3)}`, name: `${prefix}_${pad(i, 3)}`, src: null, archivedAt: null, ...fields,
+    id: `${prefix}_${pad(i, 3)}`, name: `${prefix}_${pad(i, 3)}`, src: sampleSrc(`${prefix}_${pad(i, 3)}`), archivedAt: null, ...fields,
   });
 
   SEED_COLLECTIONS.forEach(c => {
@@ -146,6 +159,8 @@ if (new URLSearchParams(location.search).has("reset")) {
   history.replaceState(null, "", location.pathname);
 }
 const lib = loadLibrary();
+// Libraries saved before the sample images existed: give the sample photos their image (keeps all other changes).
+lib.photos.forEach(p => { if (!p.src) p.src = sampleSrc(p.id); });
 
 const activePhotos = () => lib.photos.filter(p => !p.archivedAt);
 const inGroup = (p, name) => (name === UNSORTED ? p.colls.length === 0 : p.colls.includes(name));
