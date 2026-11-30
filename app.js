@@ -54,7 +54,8 @@ const UNSORTED = "Not in a collection";
 
 const SEED_COLLECTIONS = [
   { name: "Calgary Lantern Festival", prefix: "Calgary_Lantern_Festival", hue: 20, count: 18, media: "digital",
-    cats: ["Events", "Night Festival"], altCats: ["Events"], start: "2026-08-14", days: 0, updated: "2026-08-15" },
+    cats: ["Events", "Night Festival"], altCats: ["Events"], start: "2026-08-14", days: 0, updated: "2026-08-15",
+    filmFirst: 2 },   // the first two photos are film prints that sell out, so the sold-out look shows at the top of Add Sale
   { name: "Chen-Martinez Wedding", prefix: "Chen_Martinez", hue: 330, count: 24, media: "digital",
     cats: ["Events"], start: "2026-09-05", days: 0, updated: "2026-09-07" },
   { name: "The Land of Fire and Ice-2026", prefix: "Iceland", hue: 190, count: 30, media: "mixed",
@@ -101,8 +102,10 @@ function seedLibrary() {
   SEED_COLLECTIONS.forEach(c => {
     collections.push({ name: c.name, hue: c.hue, updated: c.updated });
     for (let i = 1; i <= c.count; i++) {
-      const film = c.media === "film" || (c.media === "mixed" && i % 3 === 0);
+      const sellOut = i <= (c.filmFirst || 0);
+      const film = c.media === "film" || (c.media === "mixed" && i % 3 === 0) || sellOut;
       addPhoto(c.prefix, i, {
+        ...(sellOut ? { prints: i } : {}),      // 1 print of the first photo, 2 of the second
         colls: [c.name],
         cats: [...(c.altCats && i % 4 === 0 ? c.altCats : c.cats)],
         date: addDays(c.start, c.days ? (i - 1) % (c.days + 1) : 0),
@@ -121,10 +124,12 @@ function seedLibrary() {
     if (!p.archivedAt && n % 6 === 0 && /Calgary|Iceland|Lake_View/.test(p.id)) p.colls.push("Favourites");
   });
 
-  // A few recent photos that are not in any collection yet.
+  // A few recent photos. Every photo has to be in a collection (uploads require one), so they get their own.
+  // Photos with colls: [] are still supported by the rest of the code ("Not in a collection"), just not used in the sample data.
+  collections.push({ name: "November Walks", hue: 150, updated: "2026-11-03" });
   for (let i = 1; i <= 6; i++) {
     addPhoto("IMG", 411 + i, {
-      colls: [], cats: ["Nature"], date: addDays("2026-11-01", i % 3), media: "digital",
+      colls: ["November Walks"], cats: ["Nature"], date: addDays("2026-11-01", i % 3), media: "digital",
       hue: (150 + i * 37) % 360, added: Date.parse("2026-11-03") + i * 60000,
     });
   }
@@ -203,13 +208,17 @@ function thumbAttrs(p, extraClass = "") {
 
 const ENLARGE_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>`;
 
-// Shows one photo large, with its name. Esc, the close button or clicking outside closes it.
+const MINIMIZE_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>`;
+
+// Shows one photo large, with its name. Used by My Photos and the Upload page, so both look the same.
+// The minimize button (the opposite of the enlarge icon), Esc, or clicking outside closes it.
+// Minimize, not ✕, so it can't be mistaken for removing the photo.
 function openPhotoZoom(p) {
   const d = makeDialog(`
     ${p.src ? `<img src="${p.src}" alt="${escapeHTML(p.name)}">`
-      : `<div class="zoom-none" style="--h:${p.hue}">No preview for this photo</div>`}
+      : `<div class="zoom-none" style="--h:${p.hue}">${escapeHTML(p.noPreview || "No preview for this photo")}</div>`}
     <div class="zoom-caption">${escapeHTML(p.name)}${p.date ? ` · Taken ${fmtDate(p.date)}` : ""}</div>
-    <button type="button" class="zoom-min" data-cancel aria-label="Close enlarged photo" title="Close (Esc)">✕</button>`, "zoom");
+    <button type="button" class="zoom-min" data-cancel aria-label="Minimize enlarged photo" title="Minimize (Esc)">${MINIMIZE_ICON}</button>`, "zoom");
   $(".zoom-min", d).focus();
 }
 
@@ -504,6 +513,7 @@ const EditPanel = (() => {
             }).join("")}
           </div>
         </div>
+        ${priceField(sel)}
         ${printsField(sel)}
       </div>
       <footer>
@@ -535,6 +545,10 @@ const EditPanel = (() => {
       render();
     }
     if (t.name === "ed-media") { if (t.value) dirty.media = t.value; else delete dirty.media; render(); }
+    if (t.id === "ed-price") {
+      $("#ed-price-field", drawer).classList.remove("invalid");
+      if (t.value === "") delete dirty.price; else dirty.price = Number(t.value);
+    }
     if (t.id === "ed-prints") {
       $("#ed-prints-field", drawer).classList.remove("invalid");
       if (t.value === "") { delete dirty.prints; return; }
@@ -563,6 +577,19 @@ const EditPanel = (() => {
 
   // The photo as it will be sold once the panel is saved (media type changes whether it is a print).
   const pendingListing = p => listingFor({ ...p, media: dirty.media ?? p.media, byMedia: dirty.media ? true : p.byMedia });
+
+  // Listed price: for one photo it shows the current price; for several it is blank (unchanged) and sets them all.
+  function priceField(sel) {
+    const single = sel.length === 1;
+    const value = dirty.price ?? (single ? listingFor(sel[0]).price ?? "" : "");
+    return `
+      <div class="field" id="ed-price-field">
+        <label for="ed-price">Listed price (CAD)</label>
+        <input id="ed-price" type="number" min="0.01" max="99999" step="0.01" value="${value}" placeholder="${single ? "Not set" : "Unchanged"}" style="max-width:140px">
+        <div class="hint">${single ? "Used as the default amount when you record a sale of this photo." : "Leave blank to keep each photo's price, or enter one price to give to them all."}</div>
+        <div class="error-text">Enter a price greater than 0.</div>
+      </div>`;
+  }
 
   // "Prints available" field: only for a single photo that is sold as a print.
   function printsField(sel) {
@@ -594,6 +621,10 @@ const EditPanel = (() => {
     if (newName === "") { $("#ed-name-field", drawer).classList.add("invalid"); $("#ed-name", drawer).focus(); return; }
     const typedColl = (dirty.newColl || "").trim();
     if (dirty.move === "__new" && !typedColl) { $("#ed-coll-field", drawer).classList.add("invalid"); $("#ed-coll-new", drawer).focus(); return; }
+    if (dirty.price !== undefined && !(dirty.price > 0 && dirty.price <= 99999)) {
+      const field = $("#ed-price-field", drawer);
+      field.classList.add("invalid"); $("#ed-price", drawer).focus(); field.scrollIntoView({ block: "nearest" }); return;
+    }
     const printsInput = $("#ed-prints", drawer);
     if (printsInput && dirty.prints !== undefined) {
       const v = dirty.prints;
@@ -607,7 +638,7 @@ const EditPanel = (() => {
     const target = dirty.move === "__new" ? ensureCollection(typedColl) : dirty.move || null;
 
     // Nothing actually changed: say so instead of claiming the photos were saved.
-    const snapshot = () => JSON.stringify(sel.map(p => [p.name, p.colls, [...p.cats].sort(), p.date, p.media, p.prints]));
+    const snapshot = () => JSON.stringify(sel.map(p => [p.name, p.colls, [...p.cats].sort(), p.date, p.media, p.prints, p.price]));
     const before = snapshot();
 
     const touched = new Set();
@@ -626,6 +657,8 @@ const EditPanel = (() => {
       if (dirty.date) p.date = dirty.date;
       if (dirty.media) { p.media = dirty.media; p.byMedia = true; }   // sold as print/licence by its media from now on
       if (single && printsInput && dirty.prints !== undefined) p.prints = dirty.prints;
+      // Only store a price that differs from what it already is, so an untouched value isn't saved as an override.
+      if (dirty.price !== undefined && Math.round(dirty.price * 100) / 100 !== listingFor(p).price) p.price = Math.round(dirty.price * 100) / 100;
       p.colls.forEach(c => touched.add(c));
     });
     if (snapshot() === before) {
@@ -979,7 +1012,7 @@ function loadImage(url) {
 
 function setupUpload(form) {
   const files = [];              // { id, file, name, ext, size, url, thumb, hue, ready, details }
-  const emptyDetails = () => ({ coll: "", newColl: "", cats: [], date: "", media: "" });
+  const emptyDetails = () => ({ coll: "", newColl: "", cats: [], date: "", media: "", price: "" });
   let shared = emptyDetails();
   let applyAll = true;
   let activeId = null;
@@ -989,7 +1022,7 @@ function setupUpload(form) {
   const dropzone = el("dropzone"), fileInput = el("up-files"), grid = el("upload-grid");
   const fileErrors = el("file-errors"), formErrors = el("up-errors");
   const coll = el("up-coll"), newWrap = el("up-new-wrap"), newInput = el("up-new"), target = el("up-target");
-  const catsBox = el("up-cats"), dateInput = el("up-date"), applyBox = el("up-apply-all");
+  const catsBox = el("up-cats"), dateInput = el("up-date"), priceInput = el("up-price"), applyBox = el("up-apply-all");
   const submit = el("up-submit");
 
   const active = () => files.find(f => f.id === activeId) || null;
@@ -1010,6 +1043,7 @@ function setupUpload(form) {
     newInput.value = d.newColl;
     renderCats(d.cats);
     dateInput.value = d.date;
+    priceInput.value = d.price ?? "";
     $$("input[name=up-media]", form).forEach(r => { r.checked = r.value === d.media; });
     showTarget();
   }
@@ -1020,6 +1054,7 @@ function setupUpload(form) {
       cats: $$("input:checked", catsBox).map(b => b.value),
       date: dateInput.value,
       media: $("input[name=up-media]:checked", form)?.value || "",
+      price: priceInput.value,
     };
   }
   function showTarget() {
@@ -1035,6 +1070,7 @@ function setupUpload(form) {
     if (!d.date) missing.push(["Photo Capture Date", "f-date"]);
     else if (isFuture(d.date)) missing.push(["a Photo Capture Date that isn't in the future", "f-date"]);
     if (!d.media) missing.push(["Media Type", "f-media"]);
+    if (d.price !== "" && d.price != null && !(Number(d.price) > 0 && Number(d.price) <= 99999)) missing.push(["a Listed price above 0 (or leave it blank)", "f-price"]);
     return missing;
   }
   const dateError = $("#f-date .error-text", form);
@@ -1042,10 +1078,10 @@ function setupUpload(form) {
   function markInvalid(d) {
     setDateError(d.date);
     const missing = missingFields(d).map(([, id]) => id);
-    ["f-coll", "f-cat", "f-date", "f-media"].forEach(id => el(id).classList.toggle("invalid", missing.includes(id)));
+    ["f-coll", "f-cat", "f-date", "f-media", "f-price"].forEach(id => el(id).classList.toggle("invalid", missing.includes(id)));
   }
   function clearInvalid() {
-    ["f-coll", "f-cat", "f-date", "f-media"].forEach(id => el(id).classList.remove("invalid"));
+    ["f-coll", "f-cat", "f-date", "f-media", "f-price"].forEach(id => el(id).classList.remove("invalid"));
     formErrors.classList.add("hidden");
   }
 
@@ -1072,7 +1108,7 @@ function setupUpload(form) {
     const n = files.length, ready = files.filter(f => f.ready).length;
     el("upload-selected-count").textContent = `Selected Photos (${n})`;
     el("upload-ready-count").textContent = n
-      ? `${ready} / ${n} ready · ${applyAll ? "click a photo to enlarge it" : "click a photo to edit its details"}, ✕ to remove`
+      ? `${ready} / ${n} ready · ${applyAll ? "double-click a photo to enlarge it" : "click a photo to edit its details, double-click to enlarge it"}, ✕ to remove`
       : "";
     el("upload-progress").style.width = n ? `${(ready / n) * 100}%` : "0%";
     el("upload-empty").classList.toggle("hidden", n > 0);
@@ -1083,6 +1119,7 @@ function setupUpload(form) {
         <div ${thumbAttrs({ src: f.thumb, hue: f.hue })}>
           ${f.thumb ? "" : `<span class="badge ext">${escapeHTML(f.ext.toUpperCase())}</span>`}
           <button class="remove-photo" type="button" data-remove-photo aria-label="Remove ${escapeHTML(f.name)}">×</button>
+          <button type="button" class="zoom-btn" data-zoom aria-label="Enlarge ${escapeHTML(f.name)}" title="Enlarge">${ENLARGE_ICON}</button>
         </div>
         <div class="name" title="${escapeHTML(f.name)}">${escapeHTML(f.name)}</div>
       </div>`).join("");
@@ -1096,9 +1133,14 @@ function setupUpload(form) {
     const shown = applyAll ? files.find(f => f.id === shownId) || files[0] : a;
     el("up-preview-wrap").classList.toggle("hidden", !shown);
     if (shown) {
-      el("up-preview").outerHTML = `<button type="button" id="up-preview" ${thumbAttrs({ src: shown.thumb, hue: shown.hue },
-        `preview ${applyAll && n > 1 ? "stack" : ""}`)} data-id="${shown.id}" aria-label="Enlarge ${escapeHTML(shown.name)}">
-        ${shown.thumb ? "" : `<span class="badge ext">${escapeHTML(shown.ext.toUpperCase())}</span>`}</button>`;
+      // Like Edit Details in My Photos: it only enlarges when the panel is about a single photo.
+      const stacked = applyAll && n > 1;
+      const badge = shown.thumb ? "" : `<span class="badge ext">${escapeHTML(shown.ext.toUpperCase())}</span>`;
+      el("up-preview").outerHTML = stacked
+        ? `<div id="up-preview" ${thumbAttrs({ src: shown.thumb, hue: shown.hue }, "preview stack")}>${badge}</div>`
+        : `<button type="button" id="up-preview" ${thumbAttrs({ src: shown.thumb, hue: shown.hue }, "preview zoomable")}
+             data-id="${shown.id}" aria-label="Enlarge ${escapeHTML(shown.name)}" title="Click to enlarge">${badge}
+             <span class="zoom-btn" aria-hidden="true">${ENLARGE_ICON}</span></button>`;
       el("up-preview-name").textContent = applyAll && n > 1 ? `${shown.name} and ${plural(n - 1, "other")}` : shown.name;
     }
     submit.textContent = n ? `Upload ${plural(n)}` : "Upload photos";
@@ -1203,49 +1245,49 @@ function setupUpload(form) {
   window.addEventListener("dragover", e => e.preventDefault());
   window.addEventListener("drop", e => { if (!dropzone.contains(e.target)) { e.preventDefault(); toast("Drop photos on the upload box to add them."); } });
 
-  /* Enlarged view: just the picture, with a button to minimize it again */
+  /* Enlarged view: same as My Photos (picture, name underneath, minimize button) */
   function openPreview(id) {
     const f = files.find(x => x.id === id);
     if (!f) return;
-    const d = makeDialog(`
-      ${f.url ? `<img src="${f.url}" alt="${escapeHTML(f.name)}">`
-        : `<div class="zoom-none" style="--h:${f.hue}">No preview for .${escapeHTML(f.ext)} files</div>`}
-      <button type="button" class="zoom-min" data-cancel aria-label="Minimize preview" title="Minimize preview">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>
-        </svg>
-      </button>`, "zoom");
-    $(".zoom-min", d).focus();
+    openPhotoZoom({ src: f.url, name: f.name, hue: f.hue, noPreview: `No preview for .${f.ext} files` });
   }
 
   let shownId = null;
   function onTile(tile) {
-    if (applyAll) { shownId = tile.dataset.id; render(); openPreview(tile.dataset.id); return; }
+    if (applyAll) { shownId = tile.dataset.id; render(); return; }
     activeId = tile.dataset.id;
     clearInvalid();
     writeFields(active().details);
     render();
   }
+  el("up-preview-wrap").addEventListener("click", e => {
+    const btn = e.target.closest("button#up-preview");
+    if (btn) openPreview(btn.dataset.id);
+  });
   grid.addEventListener("click", e => {
     const removeButton = e.target.closest("[data-remove-photo]");
     if (removeButton) { e.stopPropagation(); removeFile(removeButton.closest(".photo").dataset.id); return; }
     const tile = e.target.closest(".photo");
-    if (tile) onTile(tile);
+    // The enlarge button opens the photo big instead of selecting it.
+    if (tile && e.target.closest("[data-zoom]")) { openPreview(tile.dataset.id); return; }
+    if (tile && e.detail < 2) onTile(tile);          // the second click of a double-click is handled below
+  });
+  // Double-click enlarges, like in My Photos.
+  grid.addEventListener("dblclick", e => {
+    const tile = e.target.closest(".photo");
+    if (!tile || e.target.closest("[data-remove-photo], [data-zoom]")) return;
+    openPreview(tile.dataset.id);
   });
   grid.addEventListener("keydown", e => {
     const tile = e.target.closest(".photo");
-    if (!tile || e.target.closest("[data-remove-photo]")) return;
+    if (!tile || e.target.closest("[data-remove-photo], [data-zoom]")) return;   // Enter on a button = that button's own click
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTile(tile); }
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeFile(tile.dataset.id); }
-  });
-  el("up-preview-wrap").addEventListener("click", e => {
-    const btn = e.target.closest("#up-preview");
-    if (btn) openPreview(btn.dataset.id);
   });
 
   /* Apply to all / one photo at a time */
   const sameDetails = (a, b) => a.coll === b.coll && a.newColl === b.newColl && a.date === b.date &&
-    a.media === b.media && [...a.cats].sort().join() === [...b.cats].sort().join();
+    a.media === b.media && a.price === b.price && [...a.cats].sort().join() === [...b.cats].sort().join();
   applyBox.addEventListener("change", () => {
     clearInvalid();
     if (!applyBox.checked) {
@@ -1371,7 +1413,7 @@ function setupUpload(form) {
       targets.add(collName);
       return {
         id: `up_${stamp}_${i}`, name: f.name, colls: [collName], cats: [...d.cats], date: d.date,
-        media: d.media, byMedia: true, hue: f.hue, src: f.thumb, added: stamp + i, archivedAt: null,
+        media: d.media, byMedia: true, prints: 1, price: d.price === "" || d.price == null ? null : Math.round(Number(d.price) * 100) / 100, hue: f.hue, src: f.thumb, added: stamp + i, archivedAt: null,
       };
     });
     lib.photos.push(...newPhotos);
@@ -1449,6 +1491,10 @@ const SALES = [
   { photo: "Mountain_Light_007", buyer: "Chloe Martin", payment: "Debit", monthsAgo: 6, day: 27 },
   { photo: "Spring_Portraits_003", buyer: "Ben Carter", payment: "Credit card", monthsAgo: 7, day: 14 },
   { photo: "Mountain_Light_004", buyer: "Yuki Tanaka", payment: "E-transfer", monthsAgo: 8, day: 10 },
+  // These use up every print of the first two photos in the library, so they show as sold out.
+  { photo: "Calgary_Lantern_Festival_001", buyer: "Nora Quinn", payment: "Credit card", monthsAgo: 2, day: 5 },
+  { photo: "Calgary_Lantern_Festival_002", buyer: "Hana Kobayashi", payment: "E-transfer", monthsAgo: 1, day: 12 },
+  { photo: "Calgary_Lantern_Festival_002", buyer: "Elias Grant", payment: "Debit", monthsAgo: 3, day: 9 },
 ];
 
 function sampleSaleDate(monthsAgo, day) {
@@ -1465,19 +1511,23 @@ function sampleSaleDate(monthsAgo, day) {
 function listingFor(p) {
   const seed = [...p.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0);
   const film = p.media === "film";
-  // Uploaded or edited photos: film is a print, digital is a digital licence.
-  // Sample photos keep a fixed mix of both so the demo shows some variety.
-  const print = p.byMedia ? film : film || Number(p.id.slice(-3)) % 2 === 1;
+  // Only film is sold as a print. Digital photos are sold as digital licences.
+  const print = film;
+  const autoPrice = print ? 80 + (seed % 23) * 10 : 40 + (seed % 10) * 5;
   return {
     id: p.id, name: p.name, hue: p.hue, src: p.src, date: p.date, archived: Boolean(p.archivedAt),
     colls: p.colls.length ? p.colls : [UNSORTED],
     media: print ? "Print" : "Digital licence",
-    price: print ? 80 + (seed % 23) * 10 : 40 + (seed % 10) * 5,
+    // A sample price from the photo's id, unless the photographer set one in Photo Details.
+    autoPrice,
+    // Uploaded photos saved without a price have price null ("No price set").
+    price: p.price === null ? null : Number.isFinite(p.price) && p.price > 0 ? p.price : autoPrice,
     // How many copies of a print were made. Digital licences have no limit (null).
     stock: print ? printsMade(p) : null,
   };
 }
-// Number of prints made of a photo: set by the photographer in Photo Details, or a sample value (1–5).
+// Number of prints made of a photo: set by the photographer in Photo Details (new uploads start at 1),
+// or a fixed sample value (1–5) for the sample photos.
 function printsMade(p) {
   if (Number.isInteger(p.prints) && p.prints >= 0) return p.prints;
   return 1 + [...p.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 5;
@@ -1499,13 +1549,14 @@ SALES.forEach(sale => {
   const print = PRINTS.find(p => p.name === sale.photo);
   sale.photoId = print ? print.id : undefined;
   sale.media = print ? print.media : undefined;       // remembered so it still shows if the photo is deleted
-  sale.amount = print ? print.price : 0;
+  sale.amount = print ? print.autoPrice : 0;       // sample sales stay fixed even if a photo's price is edited
   const date = sampleSaleDate(sale.monthsAgo, sale.day);
   sale.date = print && print.date > date ? print.date : date;   // a sale can't predate its photo
   delete sale.monthsAgo; delete sale.day;
 });
 SALES.sort((a, b) => b.date.localeCompare(a.date));
 
+const priceText = p => p.price == null ? "No price set" : money(p.price);
 const money = n => `CAD $${Number(n).toFixed(2)}`;
 // Photo names like "Calgary_Lantern_Festival_001" may only wrap after an underscore, never mid-word.
 const wrapName = name => escapeHTML(name).replace(/_/g, "_<wbr>");
@@ -1656,7 +1707,7 @@ function setupSalesPage(page) {
           <div class="field" id="es-amount">
             <label for="edit-sale-amount">Sale amount (CAD)</label>
             <input id="edit-sale-amount" name="amount" type="number" min="0.01" step="0.01" value="${Number(sale.amount).toFixed(2)}">
-            ${current ? `<div class="hint">Listed price: ${money(current.price)}</div>` : ""}
+            ${current && current.price != null ? `<div class="hint">Listed price: ${money(current.price)}</div>` : ""}
             <div class="error-text">Enter an amount greater than CAD $0.</div>
           </div>
         </div>
@@ -1826,9 +1877,10 @@ function setupAddSale(page) {
         <div ${thumbAttrs(p)}>
           <span class="check">✓</span>
           <span class="badge">${p.sold ? "SOLD OUT" : p.media === "Print" ? "PRINT" : "LICENCE"}</span>
+          <button type="button" class="zoom-btn" data-zoom aria-label="Enlarge ${escapeHTML(p.name)}" title="Enlarge">${ENLARGE_ICON}</button>
         </div>
         <div class="name">${wrapName(p.name)}</div>
-        <div class="meta">${escapeHTML(collShort(p))} · ${money(p.price)}</div>
+        <div class="meta">${escapeHTML(collShort(p))} · ${priceText(p)}</div>
         ${p.stock !== null ? `<div class="meta stock ${p.left === 1 ? "low" : ""}">${leftLabel(p.left, p.stock)}</div>` : ""}
       </div>`).join("") || `<p class="empty">${emptyMessage()} <button class="link-btn" type="button" data-clear-picker>Clear filters</button></p>`;
   }
@@ -1837,10 +1889,25 @@ function setupAddSale(page) {
     const el = e.target.closest(".photo");
     if (!el) return;
     const p = listings.find(x => x.name === el.dataset.name);
+    // The enlarge button opens the photo big instead of selecting it.
+    if (e.target.closest("[data-zoom]")) { openPhotoZoom(p); return; }
+    if (e.detail > 1) return;                  // second click of a double-click: handled below
+    chosenBeforeClick = chosen;
     if (p.sold) { toast(`“${escapeHTML(p.name)}” is sold out. ${p.stock === 1 ? "Its only print has" : `All ${p.stock} prints have`} been sold. To sell more, increase the number of prints in Photo Details.`, 6000); return; }
     chosen = chosen && chosen.name === p.name ? null : p;     // clicking the selected photo again deselects it
     showChosen();
     render();
+  });
+  // Double-click enlarges. Its first click already changed the selection, so put it back as it was.
+  let chosenBeforeClick = null;
+  picker.addEventListener("dblclick", e => {
+    const el = e.target.closest(".photo");
+    if (!el || e.target.closest("[data-zoom]")) return;
+    const p = listings.find(x => x.name === el.dataset.name);
+    chosen = chosenBeforeClick;
+    showChosen();
+    render();
+    openPhotoZoom(p);
   });
   // Both action rows (above and below the photos) show the same selection and Next state.
   function showChosen() {
@@ -1862,9 +1929,10 @@ function setupAddSale(page) {
     $("#sum-name", page).textContent = chosen.name;
     $("#sum-coll", page).textContent = collLabel(chosen);
     $("#sum-media", page).textContent = chosen.media;
-    $("#sum-price", page).textContent = money(chosen.price);
+    $("#sum-price", page).textContent = priceText(chosen);
     // Most sales are at the listed price, so start with it (kept if you go back and pick the same photo).
-    if (amountFor !== chosen.id) { amountInput.value = chosen.price.toFixed(2); amountFor = chosen.id; }
+    // A photo with no price starts empty: type what you charged.
+    if (amountFor !== chosen.id) { amountInput.value = chosen.price == null ? "" : chosen.price.toFixed(2); amountFor = chosen.id; }
     showAmountHint();
     $("#sum-stock-row", page).classList.toggle("hidden", chosen.stock === null);
     if (chosen.stock !== null) {
@@ -1903,18 +1971,9 @@ function setupAddSale(page) {
   const amountInput = $("#sale-amount", page);
   amountInput.addEventListener("blur", () => normalizeAmountInput(amountInput));
 
-  // Compare the amount typed with the listed price, so typos like 1200 instead of 120 stand out.
   function showAmountHint() {
-    const hint = $("#amount-hint", page);
-    const amount = Number(amountInput.value);
-    const listed = `Listed price: ${money(chosen.price)}`;
-    if (!amountInput.value || !(amount > 0)) { hint.textContent = listed; return; }
-    const diff = amount - chosen.price;
-    if (Math.abs(diff) < 0.005) { hint.textContent = `${listed} · matches the listed price`; return; }
-    const pct = Math.round(Math.abs(diff) / chosen.price * 100);
-    hint.innerHTML = `${listed} · <strong>${money(Math.abs(diff))} ${diff > 0 ? "above" : "below"}</strong> (${pct}%)${pct >= 50 ? ". Check the amount is correct." : ""}`;
+    $("#amount-hint", page).textContent = chosen.price == null ? "No listed price. Enter the amount you charged." : `Listed price: ${money(chosen.price)}`;
   }
-  amountInput.addEventListener("input", showAmountHint);
 
   // Fixing a field clears its error straight away; the summary box goes once everything is fixed.
   $("#sale-form", page).addEventListener("input", e => {

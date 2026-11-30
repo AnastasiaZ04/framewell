@@ -53,7 +53,7 @@
         <div class="panel-head"><h2>Photo Details</h2></div>
         <span class="scope" id="up-scope">Applying to all 0 photos</span>
         <div class="up-preview-wrap hidden" id="up-preview-wrap">
-          <button type="button" id="up-preview" class="thumb preview"></button>
+          <div id="up-preview" class="thumb preview"></div>
           <div class="hint" id="up-preview-name"></div>
         </div>
         <div class="field">
@@ -93,6 +93,13 @@
             <label><input type="radio" name="up-media" value="film"> Film</label>
           </div>
           <div class="error-text">Choose Digital or Film.</div>
+        </div>
+
+        <div class="field" id="f-price">
+          <label for="up-price">Listed price (CAD) <span class="subtitle">(optional)</span></label>
+          <input id="up-price" type="number" min="0.01" max="99999" step="0.01" placeholder="e.g. 150.00" style="max-width:160px">
+          <div class="hint">Leave blank to set a price later in Edit Details.</div>
+          <div class="error-text">Enter a price greater than 0, or leave it blank.</div>
         </div>
 
         <div class="actions">

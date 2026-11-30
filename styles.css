@@ -190,6 +190,8 @@ select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
 .mini-grid .photo .name { font-size: 11px; }
 .mini-grid .badge, .mini-grid .check { display: none; }
 .mini-grid .remove-photo { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; cursor: pointer; font: 16px/1 Arial, sans-serif;}
+.mini-grid .zoom-btn { width: 24px; height: 24px; right: 6px; bottom: 6px; }
+.mini-grid .zoom-btn svg { width: 13px; height: 13px; }
 .mini-grid .remove-photo:hover { background: var(--danger); }
 .mini-grid .remove-photo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .more-tile { aspect-ratio: 4/3; border-radius: var(--radius); background: #e4e4df; display: grid; place-items: center; color: var(--muted); font-weight: 700; }
@@ -371,14 +373,14 @@ body.drawer-open .bulk-bar { right: calc(380px + 32px); }
 .mini-grid.editing .photo.selected .thumb { border-color: var(--select); }
 .up-preview-wrap { margin-bottom: 14px; }
 .up-preview-wrap .preview { display: block; width: 140px; aspect-ratio: 4/3; border-radius: var(--radius); border: 0; padding: 0;
-  cursor: zoom-in; position: relative;
+  position: relative;
   background: linear-gradient(160deg, hsl(var(--h) 45% 72%), hsl(calc(var(--h) + 40) 40% 45%)); }
 .up-preview-wrap .preview.has-img { background-size: cover; background-position: center; }
 .up-preview-wrap .preview.stack { box-shadow: 6px -6px 0 -1px var(--surface), 6px -6px 0 0 var(--border), 12px -12px 0 -1px var(--surface), 12px -12px 0 0 var(--border); margin-top: 12px; }
 .up-preview-wrap .preview .badge.ext { top: auto; bottom: 6px; left: 6px; right: auto; font-size: 10px; }
+.up-preview-wrap .preview.zoomable { cursor: zoom-in; }
 .up-preview-wrap .preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .up-preview-wrap .hint { margin-top: 6px; word-break: break-all; }
-.mini-grid:not(.editing) .photo { cursor: zoom-in; }
 
 /* Enlarged photo: just the picture and a minimize button */
 dialog.zoom { width: fit-content; max-width: 92vw; background: transparent; box-shadow: none; overflow: visible; border-radius: 0; }
