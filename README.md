@@ -16,6 +16,10 @@ All data is hard-coded sample data.
 | `sales.html` | Sales list with search and filters. Click a sale to edit or delete it |
 | `add-sale.html` | Two step form to record a new sale |
 
+## Demo Photos
+
+Sample images are provided in the [`Example Photos/`](./Example%20Photos/) folder so you can easily test the upload feature (`upload.html`) by browsing or dragging and dropping them into the app.
+
 ## Reset to the demo data
 
 Changes you make (editing photos, moving them between collections, archiving, deleting, uploading, recording sales) are saved in your browser's localStorage, so they carry across pages and survive a reload.
